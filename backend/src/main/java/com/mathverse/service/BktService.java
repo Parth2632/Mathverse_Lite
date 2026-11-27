@@ -56,8 +56,8 @@ public class BktService {
         return posterior + (1 - posterior) * P_LEARN;
     }
 
-    /** Updates and saves the mastery of one topic after one answer. */
-    public void recordAnswer(Long studentId, String topic, boolean correct) {
+    /** Updates and saves the mastery of one topic after one answer. Returns the new mastery as 0-100. */
+    public int recordAnswer(Long studentId, String topic, boolean correct) {
         TopicMastery mastery = masteryRepository.findByStudentIdAndTopic(studentId, topic);
         if (mastery == null) {
             mastery = new TopicMastery(studentId, topic, P_INIT);
@@ -68,6 +68,7 @@ public class BktService {
             mastery.setCorrect(mastery.getCorrect() + 1);
         }
         masteryRepository.save(mastery);
+        return (int) Math.round(mastery.getKnowledge() * 100);
     }
 
     /** The mastery of every topic (topics never practised show the starting value). */

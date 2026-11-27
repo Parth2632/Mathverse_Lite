@@ -44,6 +44,8 @@ public class WebcamTracker {
     private volatile int pollsWithFace = 0;
     private volatile int pollsLooking = 0;
     private volatile JsonNode latest = null;   // the newest JSON from the helper
+    private volatile int questionPolls = 0;    // polls with a face since the current question appeared
+    private volatile int questionLooking = 0;
 
     // Counter values when the round started (the helper's counters keep growing).
     private JsonNode atStart = null;
@@ -130,7 +132,12 @@ public class WebcamTracker {
             closeSince = 0;
         }
 
-        // Share of time looking at the screen (only while a face is visible)
+        // Share of time looking at the screen: whole round, and the current question.
+        // (NO_FACE counts as "not looking" for the question, but is left out of the round share.)
+        questionPolls++;
+        if (state.equals("LOOKING")) {
+            questionLooking++;
+        }
         if (!state.equals("NO_FACE")) {
             pollsWithFace++;
             if (state.equals("LOOKING")) {
@@ -147,6 +154,20 @@ public class WebcamTracker {
             return 0;
         }
         return now.path(field).asDouble(0) - start.path(field).asDouble(0);
+    }
+
+    /** Called when a new question appears: restart the per-question counting. */
+    public void startQuestion() {
+        questionPolls = 0;
+        questionLooking = 0;
+    }
+
+    /** % of the current question spent looking at the screen, or null if the camera is not working. */
+    public Double getQuestionLookingPercent() {
+        if (!everConnected || state.equals("OFF") || questionPolls == 0) {
+            return null;
+        }
+        return questionLooking * 100.0 / questionPolls;
     }
 
     public boolean isEverConnected() { return everConnected; }

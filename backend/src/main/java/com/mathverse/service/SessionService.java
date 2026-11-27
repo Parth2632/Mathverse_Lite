@@ -6,11 +6,13 @@ import com.mathverse.dto.TopicMasteryResponse;
 import com.mathverse.dto.DashboardResponse;
 import com.mathverse.dto.SessionSaveResponse;
 import com.mathverse.dto.UserResponse;
+import com.mathverse.entity.QuestionResult;
 import com.mathverse.entity.Role;
 import com.mathverse.entity.SessionResult;
 import com.mathverse.entity.User;
 import com.mathverse.model.Badge;
 import com.mathverse.model.Rank;
+import com.mathverse.repository.QuestionResultRepository;
 import com.mathverse.repository.SessionResultRepository;
 import com.mathverse.repository.UserRepository;
 import org.springframework.stereotype.Service;
@@ -31,16 +33,21 @@ public class SessionService {
     private final AttentionService attentionService;
     private final ProgressService progressService;
     private final BktService bktService;
+    private final QuestionResultRepository questionResultRepository;
+    private final ParentSummaryService parentSummaryService;
 
-    // Spring injects all five dependencies through this one constructor.
+    // Spring injects all seven dependencies through this one constructor.
     public SessionService(SessionResultRepository sessionResultRepository, UserRepository userRepository,
                           AttentionService attentionService, ProgressService progressService,
-                          BktService bktService) {
+                          BktService bktService, QuestionResultRepository questionResultRepository,
+                          ParentSummaryService parentSummaryService) {
         this.sessionResultRepository = sessionResultRepository;
         this.userRepository = userRepository;
         this.attentionService = attentionService;
         this.progressService = progressService;
         this.bktService = bktService;
+        this.questionResultRepository = questionResultRepository;
+        this.parentSummaryService = parentSummaryService;
     }
 
     public SessionSaveResponse saveSession(SessionResult result) {
@@ -59,12 +66,25 @@ public class SessionService {
         result.setFocusScore(attentionService.calculateFocusScore(result));
         sessionResultRepository.save(result);
 
-        // Update BKT topic mastery, one answer at a time, in the order they were given.
+        // For every answer, in order: update BKT mastery and save a QuestionResult row
+        // (used by the parent's question-by-question chart).
         if (result.getAnswers() != null) {
             for (AnswerRecord answer : result.getAnswers()) {
-                if (QuestionService.TOPICS.contains(answer.getTopic())) {
-                    bktService.recordAnswer(student.getId(), answer.getTopic(), answer.isCorrect());
+                if (!QuestionService.TOPICS.contains(answer.getTopic())) {
+                    continue; // ignore unknown topics
                 }
+                int masteryAfter = bktService.recordAnswer(student.getId(), answer.getTopic(), answer.isCorrect());
+
+                QuestionResult question = new QuestionResult();
+                question.setSessionId(result.getId());
+                question.setQuestionNumber(answer.getQuestionNumber());
+                question.setTopic(answer.getTopic());
+                question.setCorrect(answer.isCorrect());
+                question.setResponseTimeMs(answer.getResponseTimeMs());
+                question.setTimedOut(answer.isTimedOut());
+                question.setLookingPercent(answer.getLookingPercent());
+                question.setMasteryAfter(masteryAfter);
+                questionResultRepository.save(question);
             }
         }
 
@@ -99,7 +119,24 @@ public class SessionService {
             insights.add(0, "Maths focus: " + weakest.getTopic() + " is the weakest topic ("
                     + weakest.getPercent() + "% mastery). The game will show it more often.");
         }
-        return new DashboardResponse(new UserResponse(student), sessions, profile, insights, mastery);
+        DashboardResponse response = new DashboardResponse(new UserResponse(student), sessions, profile,
+                insights, mastery);
+
+        // The newest round question by question + one combined summary (behaviour + webcam + BKT).
+        List<QuestionResult> latestQuestions = new ArrayList<>();
+        if (!sessions.isEmpty()) {
+            latestQuestions = questionResultRepository.findBySessionIdOrderByQuestionNumber(sessions.get(0).getId());
+        }
+        response.setLatestQuestions(latestQuestions);
+        response.setAttentionScore(parentSummaryService.overallAttentionScore(profile));
+        response.setSummary(parentSummaryService.buildSummary(student.getUsername(), sessions, profile,
+                mastery, latestQuestions));
+        return response;
+    }
+
+    /** All questions of one round, for the question-by-question chart. */
+    public List<QuestionResult> getQuestions(Long sessionId) {
+        return questionResultRepository.findBySessionIdOrderByQuestionNumber(sessionId);
     }
 
     public List<TopicMasteryResponse> getMastery(Long studentId) {

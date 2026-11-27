@@ -284,6 +284,7 @@ public class QuizScreen extends BaseScreen {
         Effects.pop(questionLabel);
 
         questionShownAt = System.currentTimeMillis(); // start timing this question
+        webcam.startQuestion();                        // and start the webcam share for this question
         startQuestionTimer();
         Platform.runLater(() -> root.requestFocus());  // so the keyboard shortcuts work straight away
     }
@@ -335,7 +336,8 @@ public class QuizScreen extends BaseScreen {
         questionTimer.stop();
         long responseTime = System.currentTimeMillis() - questionShownAt;
         boolean correct = index == question.getCorrectIndex();
-        Attempt attempt = session.recordAnswer(question.getTopic(), correct, responseTime);
+        Attempt attempt = session.recordAnswer(question.getTopic(), correct, responseTime,
+                webcam.getQuestionLookingPercent());
 
         Button chosen = optionButtons[index];
         if (correct) {
@@ -370,7 +372,7 @@ public class QuizScreen extends BaseScreen {
             return;
         }
         locked = true;
-        session.recordTimeout(question.getTopic(), SECONDS_PER_QUESTION * 1000L);
+        session.recordTimeout(question.getTopic(), SECONDS_PER_QUESTION * 1000L, webcam.getQuestionLookingPercent());
         optionButtons[question.getCorrectIndex()].getStyleClass().add("correct");
         SoundPlayer.wrong();
         showMessage("Time's up! The answer is " + question.getCorrectAnswer() + ".");

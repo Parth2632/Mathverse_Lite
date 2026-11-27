@@ -76,7 +76,7 @@ A student plays and sees their own rank, badges and skill map. A parent sees the
 - **Power-ups:** one 50-50 (removes two wrong answers) and two Hints per round.
 - **Effects:** confetti, floating "+XP", shake on a wrong answer, "LEVEL UP!" banners and simple sound effects (can be muted on the home screen).
 - **Keys 1–4 / A–D** answer too.
-- After each round there's a **10-second stretch break**: a stick figure shows three moves to copy.
+- After each round there's a **10-second stretch break** with an animated picture of two stretching characters (`frontend/src/main/resources/images/stretch-buddies.png`, background removed). Put an animated `stretch.gif` in the same folder and the game plays that instead.
 - A **skill map** on the home screen shows how well each topic is known (see BKT below).
 
 ## Topic mastery: Bayesian Knowledge Tracing (BKT)
@@ -156,3 +156,15 @@ Passwords are stored as plain text **only to keep the project simple**. A real a
 XP is calculated on the client, so the server only checks that it is within a sensible range.
 
 See **CONCEPTS.md** for where each Java concept is used, and **VIVA.md** for likely examiner questions.
+
+## Parent dashboard: summary and question-by-question view
+
+- **Overall attention score (0–100):** the average of every attention-profile score available. That's 5 behaviour scores, plus 3 webcam scores (eyes on screen, alertness, calmness) when the camera was used.
+- **Attention summary:** a short report written by `ParentSummaryService`. It combines the behaviour in the game, the webcam (MediaPipe) and maths knowledge (BKT).
+- **How a dip is explained:** a question counts as an *attention dip* if the timer ran out, the eyes were on the screen less than 60% of that question, or it took more than twice the child's usual time. **BKT then explains each dip.** If the topic's mastery is low, the question was probably just hard. If the child already knows the topic well, it looks more like a moment of lost focus.
+- **Question-by-question charts** for the latest round, or any round you click in the table:
+  - seconds per question, with green bars for correct and red for wrong;
+  - eyes on screen % (webcam);
+  - BKT mastery % of that question's topic straight after the answer.
+
+  Each question is stored as a `QuestionResult` row (`GET /api/sessions/{id}/questions`).

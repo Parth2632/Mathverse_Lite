@@ -15,9 +15,12 @@ public class Attempt {
     private final boolean usedHint;
     private final boolean impulsive;
     private final String topic;
+    private final Double lookingPercent; // webcam: % looking at the screen during this question (null = no camera)
 
-    public Attempt(String topic, boolean correct, long responseTimeMs, boolean timedOut, boolean usedHint) {
+    public Attempt(String topic, boolean correct, long responseTimeMs, boolean timedOut, boolean usedHint,
+                   Double lookingPercent) {
         this.topic = topic;
+        this.lookingPercent = lookingPercent;
         this.correct = correct;
         this.responseTimeMs = responseTimeMs;
         this.timedOut = timedOut;
@@ -26,6 +29,7 @@ public class Attempt {
     }
 
     public String getTopic() { return topic; }
+    public Double getLookingPercent() { return lookingPercent; }
     public boolean isCorrect() { return correct; }
     public long getResponseTimeMs() { return responseTimeMs; }
     public boolean isTimedOut() { return timedOut; }

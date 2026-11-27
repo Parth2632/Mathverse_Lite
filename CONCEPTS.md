@@ -110,3 +110,15 @@ Paths are shortened: `backend/.../` = `backend/src/main/java/com/mathverse/`, `f
 | Impulsive / slow answers, variability, early vs late accuracy | `Attempt` constructor, `QuizSession.isMuchSlowerThanUsual()`, `getResponseVariability()`, `toResult()` |
 | Focus score, attention profile, insights | `AttentionService.calculateFocusScore()`, `buildProfile()`, `buildInsights()` |
 | Badge rules | `ProgressService.applyRewards()` |
+
+## Question-by-question data and the parent summary
+
+| Concept | File | Method / place | What to say |
+|---|---|---|---|
+| **One-to-many relationship** | `QuestionResult.sessionId` → `SessionResult.id` | `QuestionResultRepository.findBySessionIdOrderByQuestionNumber` | Many question rows belong to one round, linked by a foreign-key column. |
+| **Combining models in one service** | `backend/.../service/ParentSummaryService.java` | `overallAttentionScore()`, `buildSummary()`, `describeDips()` | Uses behaviour + webcam + BKT together; StringBuilder builds the text. |
+| **Median** | `ParentSummaryService.describeDips()` | `Collections.sort` + middle element | "Usual time" that one very slow answer can't pull up (unlike the average). |
+| **Method returning a value used later** | `BktService.recordAnswer()` | returns the new mastery % | Stored as `masteryAfter` for each question. |
+| **StackedBarChart** | `DashboardScreen.showQuestions()` | two series: correct / wrong | Each question is put in one series, so the colour shows right or wrong. |
+| **Selection listener** | `DashboardScreen` | `table.getSelectionModel().selectedItemProperty().addListener(...)` | Clicking a round loads its questions on a background thread. |
+| **Images** | `ResultScreen.makeStretchImage()` | `ImageView`, `getResource("/images/...")` | Uses a GIF if one is present, otherwise the PNG with a `RotateTransition` + `ScaleTransition` sway. |

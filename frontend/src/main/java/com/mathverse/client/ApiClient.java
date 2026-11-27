@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mathverse.client.model.DashboardData;
 import com.mathverse.client.model.QuestionData;
+import com.mathverse.client.model.QuestionResultData;
 import com.mathverse.client.model.SaveResult;
 import com.mathverse.client.model.SessionResultData;
 import com.mathverse.client.model.TopicMasteryData;
@@ -136,6 +137,20 @@ public class ApiClient {
             if (response.statusCode() == 200) {
                 // A List<...> needs a TypeReference so Jackson knows the type of the items.
                 return mapper.readValue(response.body(), new TypeReference<List<TopicMasteryData>>() { });
+            }
+            return null;
+        } catch (IOException | InterruptedException e) {
+            showServerDownAlert();
+            return null;
+        }
+    }
+
+    /** GET /api/sessions/{id}/questions - one round, question by question, or null. */
+    public List<QuestionResultData> getQuestions(Long sessionId) {
+        try {
+            HttpResponse<String> response = get("/sessions/" + sessionId + "/questions");
+            if (response.statusCode() == 200) {
+                return mapper.readValue(response.body(), new TypeReference<List<QuestionResultData>>() { });
             }
             return null;
         } catch (IOException | InterruptedException e) {

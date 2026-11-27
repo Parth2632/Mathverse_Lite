@@ -58,22 +58,24 @@ public class QuizSession {
     private int drowsyEvents = 0;
     private int restlessness = 0;   // 0-100
 
-    public Attempt recordAnswer(String topic, boolean correct, long responseTimeMs) {
-        return record(topic, correct, responseTimeMs, false);
+    public Attempt recordAnswer(String topic, boolean correct, long responseTimeMs, Double lookingPercent) {
+        return record(topic, correct, responseTimeMs, false, lookingPercent);
     }
 
-    public Attempt recordTimeout(String topic, long responseTimeMs) {
-        return record(topic, false, responseTimeMs, true);
+    public Attempt recordTimeout(String topic, long responseTimeMs, Double lookingPercent) {
+        return record(topic, false, responseTimeMs, true, lookingPercent);
     }
 
-    private Attempt record(String topic, boolean correct, long responseTimeMs, boolean timedOut) {
+    private Attempt record(String topic, boolean correct, long responseTimeMs, boolean timedOut,
+                           Double lookingPercent) {
         // "Possible distraction" = much slower than usual. Checked BEFORE adding this answer.
         lastWasSlow = !timedOut && isMuchSlowerThanUsual(responseTimeMs);
         if (lastWasSlow) {
             slowAnswers++;
         }
 
-        Attempt attempt = new Attempt(topic, correct, responseTimeMs, timedOut, hintUsedThisQuestion);
+        Attempt attempt = new Attempt(topic, correct, responseTimeMs, timedOut, hintUsedThisQuestion,
+                lookingPercent);
         attempts.add(attempt);
 
         int levelBefore = level;
@@ -291,8 +293,11 @@ public class QuizSession {
         result.setYawns(yawns);
         result.setDrowsyEvents(drowsyEvents);
         result.setRestlessness(restlessness);
-        for (Attempt a : attempts) {
-            result.getAnswers().add(new AnswerRecordData(a.getTopic(), a.isCorrect())); // for BKT
+        // Every answer, in order: used for BKT and for the parent's question-by-question chart.
+        for (int i = 0; i < attempts.size(); i++) {
+            Attempt a = attempts.get(i);
+            result.getAnswers().add(new AnswerRecordData(i + 1, a.getTopic(), a.isCorrect(),
+                    a.getResponseTimeMs(), a.isTimedOut(), a.getLookingPercent()));
         }
         if (total >= 4) {
             result.setEarlyAccuracy(accuracyBetween(0, half));

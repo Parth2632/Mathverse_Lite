@@ -3,6 +3,7 @@ package com.mathverse.client.ui;
 import com.mathverse.client.MainApp;
 import com.mathverse.client.model.AttentionProfileData;
 import com.mathverse.client.model.DashboardData;
+import com.mathverse.client.model.QuestionResultData;
 import com.mathverse.client.model.SessionResultData;
 import com.mathverse.client.model.TopicMasteryData;
 import javafx.application.Platform;
@@ -11,6 +12,7 @@ import javafx.scene.Node;
 import javafx.scene.chart.CategoryAxis;
 import javafx.scene.chart.LineChart;
 import javafx.scene.chart.NumberAxis;
+import javafx.scene.chart.StackedBarChart;
 import javafx.scene.chart.XYChart;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
@@ -27,8 +29,8 @@ import javafx.scene.layout.VBox;
 import java.util.List;
 
 /**
- * Parent dashboard: summary numbers, the attention profile, a focus/accuracy chart,
- * plain-language insights, BKT topic mastery and a table of every round.
+ * Parent dashboard: one overall attention score with a combined summary, question-by-question charts,
+ * summary numbers, the attention profile, a focus/accuracy chart, insights, BKT mastery and every round.
  * Concepts: inheritance, overriding (isKidTheme), TableView + LineChart with collections,
  * background thread + Platform.runLater.
  */
@@ -45,6 +47,12 @@ public class DashboardScreen extends BaseScreen {
     private TableView<SessionResultData> table;
     private ScrollPane scroll;
     private VBox masteryRows;
+    private Label attentionScoreLabel;
+    private Label attentionLevelLabel;
+    private Label summaryText;
+    private Label questionTitle;
+    private StackedBarChart<String, Number> timeChart;
+    private LineChart<String, Number> questionChart;
 
     public DashboardScreen(MainApp app) {
         super(app, "Parent dashboard");
@@ -52,7 +60,7 @@ public class DashboardScreen extends BaseScreen {
 
     @Override
     protected boolean isKidTheme() {
-        return false; // light, calm theme for parents
+        return false; // calmer theme for parents (no halftone dots)
     }
 
     @Override
@@ -69,6 +77,38 @@ public class DashboardScreen extends BaseScreen {
                 statCard("Average accuracy", accuracyValue),
                 statCard("Rounds played", roundsValue),
                 statCard("Average answer time", timeValue));
+
+        // ----- one overall attention score + the combined summary (behaviour + webcam + BKT) -----
+        attentionScoreLabel = makeLabel("-", "big-number");
+        attentionScoreLabel.setStyle("-fx-font-size: 72px;");
+        attentionLevelLabel = makeLabel("", "section-title");
+        VBox scoreBox = new VBox(0, makeLabel("Overall attention score", "small-text"), attentionScoreLabel,
+                attentionLevelLabel);
+        scoreBox.setMinWidth(220);
+        summaryText = makeLabel("Loading...", "insight");
+        summaryText.setMaxWidth(Double.MAX_VALUE);
+        HBox.setHgrow(summaryText, Priority.ALWAYS);
+        HBox summaryRow = new HBox(24, scoreBox, summaryText);
+        VBox summaryCard = new VBox(10, makeLabel("Attention summary", "section-title"), summaryRow);
+        summaryCard.getStyleClass().add("card");
+
+        // ----- one round, question by question -----
+        timeChart = new StackedBarChart<>(new CategoryAxis(), new NumberAxis());
+        timeChart.setTitle("Seconds per question");
+        timeChart.setAnimated(false);
+        timeChart.setPrefHeight(280);
+        questionChart = new LineChart<>(new CategoryAxis(), new NumberAxis(0, 100, 20));
+        questionChart.setTitle("Eyes on screen % and BKT mastery %");
+        questionChart.setAnimated(false);
+        questionChart.setPrefHeight(280);
+        HBox.setHgrow(timeChart, Priority.ALWAYS);
+        HBox.setHgrow(questionChart, Priority.ALWAYS);
+        questionTitle = makeLabel("Question by question", "section-title");
+        VBox questionCard = new VBox(8, questionTitle,
+                makeLabel("Green bars = correct, red = wrong or timed out. Click a round in the table below to see it.",
+                        "small-text"),
+                new HBox(16, timeChart, questionChart));
+        questionCard.getStyleClass().add("card");
 
         // ----- attention profile + chart -----
         profileGrid = new GridPane();
@@ -132,7 +172,15 @@ public class DashboardScreen extends BaseScreen {
         Button logout = makeButton("Log out", "big-button");
         logout.setOnAction(event -> app.logout());
 
-        VBox content = new VBox(16, headerLabel, summary, middle, lower, tableCard, logout);
+        // Clicking a round in the table shows that round question by question (a listener on the selection).
+        table.getSelectionModel().selectedItemProperty().addListener((observable, oldRow, newRow) -> {
+            if (newRow != null) {
+                loadQuestions(newRow);
+            }
+        });
+
+        VBox content = new VBox(16, headerLabel, summaryCard, summary, questionCard, middle, lower, tableCard,
+                logout);
         content.setAlignment(Pos.TOP_CENTER);
         content.setFillWidth(true);
 
@@ -251,8 +299,73 @@ public class DashboardScreen extends BaseScreen {
             masteryRows.getChildren().add(makeMasteryRow(topic));
         }
 
+        // Overall attention score + combined summary
+        if (data.getAttentionScore() != null) {
+            int score = data.getAttentionScore();
+            attentionScoreLabel.setText(String.valueOf(score));
+            attentionLevelLabel.setText(score >= 75 ? "Strong" : score >= 50 ? "Developing" : "Needs support");
+        }
+        summaryText.setText(data.getSummary());
+
+        // The newest round, question by question
+        questionTitle.setText("Question by question - latest round");
+        showQuestions(data.getLatestQuestions());
+
         // Start at the top of the page (after JavaFX has laid out the new content).
         Platform.runLater(() -> scroll.setVvalue(0));
+    }
+
+    /** Loads the questions of the round the parent clicked, on a background thread. */
+    private void loadQuestions(SessionResultData round) {
+        questionTitle.setText("Question by question - round of " + round.getShortDate());
+        Thread loader = new Thread(() -> {
+            List<QuestionResultData> questions = app.getApi().getQuestions(round.getId());
+            Platform.runLater(() -> showQuestions(questions));
+        });
+        loader.setDaemon(true);
+        loader.start();
+    }
+
+    /**
+     * Fills the two per-question charts.
+     * Bar chart: seconds per question, in the "correct" series or the "wrong" series (so the colour shows it).
+     * Line chart: webcam eyes-on-screen % (if the camera was used) and BKT mastery % after each answer.
+     */
+    private void showQuestions(List<QuestionResultData> questions) {
+        timeChart.getData().clear();
+        questionChart.getData().clear();
+        if (questions == null || questions.isEmpty()) {
+            questionTitle.setText(questionTitle.getText() + "  (no question data for this round)");
+            return;
+        }
+        XYChart.Series<String, Number> correct = new XYChart.Series<>();
+        correct.setName("Correct");
+        XYChart.Series<String, Number> wrong = new XYChart.Series<>();
+        wrong.setName("Wrong / time-out");
+        XYChart.Series<String, Number> eyes = new XYChart.Series<>();
+        eyes.setName("Eyes on screen %");
+        XYChart.Series<String, Number> mastery = new XYChart.Series<>();
+        mastery.setName("BKT mastery %");
+
+        boolean anyCamera = false;
+        for (QuestionResultData q : questions) {
+            String label = "Q" + q.getQuestionNumber();
+            double seconds = Math.round(q.getResponseTimeMs() / 100.0) / 10.0;
+            // Each question goes into ONE of the two bar series; the other gets 0.
+            correct.getData().add(new XYChart.Data<>(label, q.isCorrect() ? seconds : 0));
+            wrong.getData().add(new XYChart.Data<>(label, q.isCorrect() ? 0 : seconds));
+            mastery.getData().add(new XYChart.Data<>(label, q.getMasteryAfter()));
+            if (q.getLookingPercent() != null) {
+                anyCamera = true;
+                eyes.getData().add(new XYChart.Data<>(label, Math.round(q.getLookingPercent())));
+            }
+        }
+        timeChart.getData().add(correct);
+        timeChart.getData().add(wrong);
+        if (anyCamera) {
+            questionChart.getData().add(eyes);
+        }
+        questionChart.getData().add(mastery);
     }
 
     private void addProfileRow(int row, String name, String description, int value) {

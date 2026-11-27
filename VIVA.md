@@ -197,3 +197,51 @@ When a parent signs up, the server looks up the child's username, checks that it
 
 ### Bonus: Is the login secure? Can the XP be cheated?
 Passwords are plain text only for simplicity (a comment says so); a real app would hash them with BCrypt and use Spring Security with tokens. XP is calculated on the client, so the server checks it is between 0 and 100 per question. A real app would calculate the XP on the server from the individual answers.
+
+## Plausibility: what BKT and MediaPipe really calculate
+
+### 40. What exactly does BKT calculate, and how believable is it?
+For each student and topic it calculates **one number: P(known)**, the probability that the topic is learned, updated after every answer with Bayes' rule. BKT itself is a well-established model (Corbett & Anderson, 1994) used in real tutoring systems. In our version:
+- **Fine:** the update maths is the standard formula, and it reacts sensibly to right and wrong answers. Slip and guess stop single lucky or careless answers from dominating.
+- **Weak:**
+  - The four parameters are hand-set, not fitted to data.
+  - Topics are coarse (one "Fractions" covers all three levels).
+  - Classic BKT assumes no forgetting.
+  - With only a few answers per topic, the estimate moves quickly (e.g. 6 right answers already show about 100%).
+
+So it is a reasonable *estimate*, best read as a trend ("getting stronger at Fractions"), not an exact percentage.
+
+### 41. What exactly does MediaPipe calculate, and how believable is it?
+MediaPipe itself only outputs **face points and blendshape scores**. It is a strong, widely used model, and finding the face and its landmarks is very reliable. Everything after that is **our rules**:
+- head direction from the nose position;
+- eye direction from the eye-look blendshapes;
+- eyes closed from blink scores;
+- yawns from jaw-open;
+- restlessness from head movement;
+- distance from face size.
+
+How believable each one is:
+- **Face present / head turned away / eyes closed:** fairly reliable.
+- **Drowsiness (eyes closed for a long time):** based on a known fatigue measure (similar to PERCLOS), but our thresholds are simple.
+- **Eye gaze:** approximate. It can say "eyes clearly to the side", not *where* on the screen the child is looking.
+- **Restlessness:** a rough proxy, since normal movement also counts.
+
+That is why we calibrate to each child, use 2-second rules instead of single frames, and present patterns, not a diagnosis.
+
+### 42. How does the summary combine MediaPipe and BKT?
+`ParentSummaryService` builds the summary from the attention profile, the webcam scores, BKT mastery and the latest round's questions. The most useful part is **explaining dips**. A question is a dip if it timed out, the eyes were on the screen less than 60% of it, or it took more than twice the median time. BKT then says *why it probably happened*:
+- **low mastery** on that topic → "probably just hard";
+- **high mastery** → "more likely a moment of lost focus", because the child knows this.
+
+Neither model can tell these apart alone. Together they separate *difficulty* from *attention*.
+
+### 43. What is the overall attention score?
+The average of all available profile scores (0–100). That is the 5 behaviour scores (focus, sustained attention, impulse control, consistency, engagement), plus the 3 webcam scores (eyes on screen, alertness, calmness) if the camera was used. It is labelled Strong (75+), Developing (50–74) or Needs support (<50). It is a simple, explainable average, not a clinical scale.
+
+### 44. Could we use only MediaPipe and BKT and drop the other signals?
+We could, but it would make the app weaker:
+- The webcam is **optional and fragile** (no camera, bad lighting, glasses, a child out of frame). Without the other signals there would be no attention data at all in those cases.
+- Response-time variability and fast wrong answers are among the **best-supported** attention measures in research, and they need no camera.
+- BKT measures **knowledge**, not attention, so on its own it can't say anything about focus.
+
+The better design is the one we have: keep all signals, but give the parent **one score and one summary** instead of many separate numbers.

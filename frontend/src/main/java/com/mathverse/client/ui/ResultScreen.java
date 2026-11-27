@@ -6,44 +6,43 @@ import com.mathverse.client.model.SaveResult;
 import com.mathverse.client.model.UserInfo;
 import javafx.animation.Animation;
 import javafx.animation.KeyFrame;
+import javafx.animation.ParallelTransition;
 import javafx.animation.PauseTransition;
+import javafx.animation.RotateTransition;
 import javafx.animation.ScaleTransition;
 import javafx.animation.SequentialTransition;
 import javafx.animation.Timeline;
 import javafx.geometry.Pos;
-import javafx.scene.Group;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ProgressBar;
+import javafx.scene.image.Image;
+import javafx.scene.image.ImageView;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
-import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
-import javafx.scene.paint.Color;
-import javafx.scene.shape.Circle;
-import javafx.scene.shape.Line;
 import javafx.scene.shape.Polygon;
-import javafx.scene.shape.StrokeLineCap;
 import javafx.util.Duration;
+
+import java.net.URL;
 
 /**
  * Shown after each round: stars, XP, rank progress, focus power, new badges,
- * and a 10-second stretch break with a moving stick figure (short active breaks help children refocus).
+ * and a 10-second stretch break with an animated picture (short active breaks help children refocus).
  * Concepts: inheritance, constructor with super(), animations (Timeline, Sequential/ScaleTransition),
  * overriding onLeave() to stop the timers.
  */
 public class ResultScreen extends BaseScreen {
 
     private static final int BREAK_SECONDS = 10;
-    private static final String[] MOVES = {"Reach up high!", "Arms out like a plane!", "Hands on shoulders - roll them!"};
-    private static final Color FIGURE_COLOUR = Color.web("#ef4444");
+    private static final String[] MOVES = {"Reach up high!", "Lean to the side!", "Shake it out!"};
 
     private final QuizSession session;
     private final SaveResult result; // null if saving failed
     private int secondsLeft = BREAK_SECONDS;
     private Timeline countdown;
-    private ScaleTransition bounce;
+    private ParallelTransition sway; // only used for the still picture
 
     public ResultScreen(MainApp app, QuizSession session, SaveResult result) {
         super(app, session.getLives() > 0 ? "Round complete!" : "Out of lives - good try!");
@@ -160,16 +159,9 @@ public class ResultScreen extends BaseScreen {
     private VBox buildBreakCard() {
         Label heading = makeLabel("Stretch break!", "section-title");
 
-        // A stick figure that shows each move. It bounces gently so the child copies it.
-        StackPane figureHolder = new StackPane(makeStickFigure(0));
-        figureHolder.setPrefSize(150, 150);
+        // The stretching buddies picture (or an animated GIF if one is added, see makeStretchImage).
+        ImageView buddies = makeStretchImage();
         Label moveLabel = makeLabel(MOVES[0], "subtitle");
-        bounce = new ScaleTransition(Duration.millis(600), figureHolder);
-        bounce.setToX(1.05);
-        bounce.setToY(1.05);
-        bounce.setAutoReverse(true);
-        bounce.setCycleCount(Animation.INDEFINITE);
-        bounce.play();
 
         Label countdownLabel = makeLabel(String.valueOf(secondsLeft), "big-number");
 
@@ -187,62 +179,60 @@ public class ResultScreen extends BaseScreen {
             secondsLeft--;
             countdownLabel.setText(String.valueOf(secondsLeft));
             int move = Math.min(MOVES.length - 1, (BREAK_SECONDS - secondsLeft) / 4);
-            if (!moveLabel.getText().equals(MOVES[move])) {
-                moveLabel.setText(MOVES[move]);
-                figureHolder.getChildren().setAll(makeStickFigure(move));
-            }
+            moveLabel.setText(MOVES[move]);
         }));
         countdown.setCycleCount(BREAK_SECONDS);
         countdown.setOnFinished(event -> {
             countdownLabel.setText("Ready!");
             moveLabel.setText("Great stretching!");
-            bounce.stop();
             buttons.setVisible(true);
             Effects.pop(buttons);
         });
         countdown.play();
 
-        VBox card = new VBox(14, heading, makeLabel("Stand up and copy the moves.", "small-text"),
-                figureHolder, moveLabel, countdownLabel, buttons);
+        VBox card = new VBox(12, heading, makeLabel("Stand up and stretch with us!", "small-text"),
+                buddies, moveLabel, countdownLabel, buttons);
         card.getStyleClass().add("card");
         card.setAlignment(Pos.CENTER);
-        card.setPrefWidth(340);
+        card.setPrefWidth(360);
         return card;
     }
 
-    /** Draws a stick figure from a circle and lines. move 0 = arms up, 1 = arms out, 2 = hands on shoulders. */
-    private Group makeStickFigure(int move) {
-        Group figure = new Group();
-        figure.getChildren().add(new Circle(60, 20, 15, FIGURE_COLOUR));      // head
-        figure.getChildren().add(limb(60, 36, 60, 92));                       // body
-        figure.getChildren().add(limb(60, 92, 40, 140));                      // left leg
-        figure.getChildren().add(limb(60, 92, 80, 140));                      // right leg
-        if (move == 0) {                                                      // reach up high
-            figure.getChildren().add(limb(60, 46, 22, 0));
-            figure.getChildren().add(limb(60, 46, 98, 0));
-        } else if (move == 1) {                                               // arms out like a plane
-            figure.getChildren().add(limb(60, 50, 6, 50));
-            figure.getChildren().add(limb(60, 50, 114, 50));
-        } else {                                                              // hands on shoulders
-            figure.getChildren().add(limb(60, 50, 30, 66));
-            figure.getChildren().add(limb(30, 66, 46, 44));
-            figure.getChildren().add(limb(60, 50, 90, 66));
-            figure.getChildren().add(limb(90, 66, 74, 44));
-        }
-        return figure;
-    }
+    /**
+     * Loads the picture from src/main/resources/images.
+     * If an animated "stretch.gif" is there, JavaFX plays it by itself.
+     * Otherwise we use the still PNG (background already removed) and make it sway left and right.
+     */
+    private ImageView makeStretchImage() {
+        URL gif = ResultScreen.class.getResource("/images/stretch.gif");
+        URL png = ResultScreen.class.getResource("/images/stretch-buddies.png");
+        ImageView view = new ImageView(new Image((gif != null ? gif : png).toExternalForm()));
+        view.setFitWidth(290);
+        view.setPreserveRatio(true);
+        view.setSmooth(true);
 
-    private Line limb(double x1, double y1, double x2, double y2) {
-        Line line = new Line(x1, y1, x2, y2);
-        line.setStroke(FIGURE_COLOUR);
-        line.setStrokeWidth(8);
-        line.setStrokeLineCap(StrokeLineCap.ROUND);
-        return line;
+        if (gif == null) {
+            // A still picture: rock it gently from side to side, like stretching.
+            RotateTransition rock = new RotateTransition(Duration.millis(900), view);
+            rock.setFromAngle(-6);
+            rock.setToAngle(6);
+            rock.setAutoReverse(true);
+            rock.setCycleCount(Animation.INDEFINITE);
+            ScaleTransition bounce = new ScaleTransition(Duration.millis(450), view);
+            bounce.setToY(1.04);
+            bounce.setAutoReverse(true);
+            bounce.setCycleCount(Animation.INDEFINITE);
+            sway = new ParallelTransition(rock, bounce);
+            sway.play();
+        }
+        return view;
     }
 
     @Override
     public void onLeave() {
         countdown.stop();
-        bounce.stop();
+        if (sway != null) {
+            sway.stop();
+        }
     }
 }

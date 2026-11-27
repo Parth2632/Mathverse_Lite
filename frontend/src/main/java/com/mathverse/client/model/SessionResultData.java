@@ -11,6 +11,7 @@ import java.util.List;
  */
 public class SessionResultData {
 
+    private Long id;                   // the round's id (to load its questions)
     private Long studentId;
     private String date;               // ISO date string from the server, e.g. "2026-11-27T19:55:52"
     private int score;
@@ -109,6 +110,8 @@ public class SessionResultData {
         return Math.round(avgResponseTime / 100.0) / 10.0 + " s";
     }
 
+    public Long getId() { return id; }
+    public void setId(Long id) { this.id = id; }
     public Long getStudentId() { return studentId; }
     public String getDate() { return date; }
     public int getScore() { return score; }
