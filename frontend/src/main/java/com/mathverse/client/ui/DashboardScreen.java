@@ -4,6 +4,7 @@ import com.mathverse.client.MainApp;
 import com.mathverse.client.model.AttentionProfileData;
 import com.mathverse.client.model.DashboardData;
 import com.mathverse.client.model.SessionResultData;
+import com.mathverse.client.model.TopicMasteryData;
 import javafx.application.Platform;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
@@ -27,7 +28,7 @@ import java.util.List;
 
 /**
  * Parent dashboard: summary numbers, the attention profile, a focus/accuracy chart,
- * plain-language insights and a table of every round.
+ * plain-language insights, BKT topic mastery and a table of every round.
  * Concepts: inheritance, overriding (isKidTheme), TableView + LineChart with collections,
  * background thread + Platform.runLater.
  */
@@ -43,6 +44,7 @@ public class DashboardScreen extends BaseScreen {
     private LineChart<String, Number> chart;
     private TableView<SessionResultData> table;
     private ScrollPane scroll;
+    private VBox masteryRows;
 
     public DashboardScreen(MainApp app) {
         super(app, "Parent dashboard");
@@ -93,6 +95,15 @@ public class DashboardScreen extends BaseScreen {
                 makeLabel("These are behaviour patterns during practice, not a medical assessment. "
                         + "MathVerse does not diagnose ADHD.", "small-text"));
         insightsCard.getStyleClass().add("card");
+        HBox.setHgrow(insightsCard, Priority.ALWAYS);
+
+        // ----- BKT topic mastery -----
+        masteryRows = new VBox(8);
+        VBox masteryCard = new VBox(10, makeLabel("Maths skills (BKT mastery)", "section-title"), masteryRows,
+                makeLabel("Bayesian Knowledge Tracing estimates the chance each topic is learned.", "small-text"));
+        masteryCard.getStyleClass().add("card");
+        masteryCard.setMinWidth(430);
+        HBox lower = new HBox(16, insightsCard, masteryCard);
 
         // ----- table of every round -----
         table = new TableView<>();
@@ -103,6 +114,7 @@ public class DashboardScreen extends BaseScreen {
         addColumn("Avg time", "avgTimeText");
         addColumn("Idle", "idleEvents");
         addColumn("Window switches", "focusLostEvents");
+        addColumn("Look-aways", "lookAwayText");
         addColumn("Impulsive", "impulsiveAnswers");
         addColumn("Slow", "slowAnswers");
         addColumn("Time-outs", "timeouts");
@@ -116,7 +128,7 @@ public class DashboardScreen extends BaseScreen {
         Button logout = makeButton("Log out", "big-button");
         logout.setOnAction(event -> app.logout());
 
-        VBox content = new VBox(16, headerLabel, summary, middle, insightsCard, tableCard, logout);
+        VBox content = new VBox(16, headerLabel, summary, middle, lower, tableCard, logout);
         content.setAlignment(Pos.TOP_CENTER);
         content.setFillWidth(true);
 
@@ -221,6 +233,11 @@ public class DashboardScreen extends BaseScreen {
         for (String insight : data.getInsights()) {
             insightsBox.getChildren().add(makeLabel("•  " + insight, "insight"));
         }
+        masteryRows.getChildren().clear();
+        for (TopicMasteryData topic : data.getMastery()) {
+            masteryRows.getChildren().add(makeMasteryRow(topic));
+        }
+
         // Start at the top of the page (after JavaFX has laid out the new content).
         Platform.runLater(() -> scroll.setVvalue(0));
     }

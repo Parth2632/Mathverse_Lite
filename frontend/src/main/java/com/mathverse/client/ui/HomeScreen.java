@@ -3,8 +3,10 @@ package com.mathverse.client.ui;
 import com.mathverse.client.MainApp;
 import com.mathverse.client.logic.QuizSession;
 import com.mathverse.client.model.BadgeInfo;
+import com.mathverse.client.model.TopicMasteryData;
 import com.mathverse.client.model.UserInfo;
 import javafx.animation.ScaleTransition;
+import javafx.application.Platform;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
@@ -16,13 +18,16 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
 import javafx.scene.text.TextAlignment;
 
+import java.util.List;
+
 /**
- * The student's home screen: rank, XP progress, badge collection and a big PLAY button.
- * Concepts: inheritance, overriding, collections (looping over the badges), animations.
+ * The student's home screen: rank, XP progress, badges, BKT skill map and a big PLAY button.
+ * Concepts: inheritance, overriding, collections, animations, background thread + Platform.runLater.
  */
 public class HomeScreen extends BaseScreen {
 
     private ScaleTransition playPulse;
+    private VBox skillRows;
 
     public HomeScreen(MainApp app) {
         super(app, "Hi, " + app.getCurrentUser().getUsername() + "!");
@@ -61,8 +66,9 @@ public class HomeScreen extends BaseScreen {
         top.setAlignment(Pos.CENTER);
 
         // ----- badges -----
-        FlowPane badgeGrid = new FlowPane(14, 14);
+        FlowPane badgeGrid = new FlowPane(12, 12);
         badgeGrid.setAlignment(Pos.CENTER);
+        badgeGrid.setPrefWrapLength(640); // 4 badges per row
         int unlockedCount = 0;
         for (BadgeInfo badge : user.getBadges()) {
             badgeGrid.getChildren().add(makeBadgeTile(badge));
@@ -83,9 +89,43 @@ public class HomeScreen extends BaseScreen {
         HBox bottom = new HBox(14, soundButton, logoutButton);
         bottom.setAlignment(Pos.CENTER);
 
-        VBox content = new VBox(22, top, badgeTitle, badgeGrid, bottom);
+        VBox badgeBox = new VBox(12, badgeTitle, badgeGrid);
+        badgeBox.setAlignment(Pos.TOP_CENTER);
+
+        // ----- skill map (BKT mastery), loaded from the server in the background -----
+        skillRows = new VBox(9, makeLabel("Loading...", "small-text"));
+        VBox skillCard = new VBox(10, makeLabel("Skill map", "section-title"),
+                makeLabel("How well you know each topic. Weak topics come up more often.", "small-text"), skillRows);
+        skillCard.getStyleClass().add("card");
+        skillCard.setMinWidth(430);
+        loadSkillMap();
+
+        HBox middle = new HBox(24, badgeBox, skillCard);
+        middle.setAlignment(Pos.TOP_CENTER);
+
+        VBox content = new VBox(20, top, middle, bottom);
         content.setAlignment(Pos.CENTER);
         return content;
+    }
+
+    private void loadSkillMap() {
+        Long studentId = app.getCurrentUser().getId();
+        Thread loader = new Thread(() -> {
+            List<TopicMasteryData> mastery = app.getApi().getMastery(studentId);
+            // Back on the JavaFX thread to change the screen.
+            Platform.runLater(() -> {
+                skillRows.getChildren().clear();
+                if (mastery == null) {
+                    skillRows.getChildren().add(makeLabel("Could not load the skill map.", "small-text"));
+                    return;
+                }
+                for (TopicMasteryData topic : mastery) {
+                    skillRows.getChildren().add(makeMasteryRow(topic));
+                }
+            });
+        });
+        loader.setDaemon(true);
+        loader.start();
     }
 
     private VBox makeBadgeTile(BadgeInfo badge) {

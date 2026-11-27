@@ -7,6 +7,7 @@ import com.mathverse.model.Badge;
 import com.mathverse.repository.SessionResultRepository;
 import com.mathverse.repository.UserRepository;
 import com.mathverse.service.AttentionService;
+import com.mathverse.service.BktService;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.stereotype.Component;
 
@@ -24,14 +25,16 @@ public class DataSeeder implements CommandLineRunner {
     private final UserRepository userRepository;
     private final SessionResultRepository sessionResultRepository;
     private final AttentionService attentionService;
+    private final BktService bktService;
 
     // Constructor injection: Spring sees this constructor and passes in the beans.
     // With only one constructor, @Autowired is not needed.
     public DataSeeder(UserRepository userRepository, SessionResultRepository sessionResultRepository,
-                      AttentionService attentionService) {
+                      AttentionService attentionService, BktService bktService) {
         this.userRepository = userRepository;
         this.sessionResultRepository = sessionResultRepository;
         this.attentionService = attentionService;
+        this.bktService = bktService;
     }
 
     // run() is called automatically by Spring Boot once the app has started.
@@ -58,7 +61,21 @@ public class DataSeeder implements CommandLineRunner {
         addDemoRound(id, 2, 8, 7600, 38, 1, 0, 1, 0, 0, 80, 80, 5, 120, 2);
         addDemoRound(id, 1, 8, 7400, 35, 0, 0, 0, 1, 0, 80, 80, 5, 130, 2);
 
+        // Past answers per topic for BKT ("1" = correct, "0" = wrong), so the skill map has data.
+        addDemoAnswers(id, "Integers", "1101111011");
+        addDemoAnswers(id, "Fractions", "0100110");
+        addDemoAnswers(id, "Decimals", "1101110");
+        addDemoAnswers(id, "Percentages", "10110");
+        addDemoAnswers(id, "BODMAS", "0110");
+        addDemoAnswers(id, "Equations", "111111111");
+
         System.out.println("Demo users created: alex/1234 (student), parent/1234 (parent)");
+    }
+
+    private void addDemoAnswers(Long studentId, String topic, String pattern) {
+        for (int i = 0; i < pattern.length(); i++) {
+            bktService.recordAnswer(studentId, topic, pattern.charAt(i) == '1');
+        }
     }
 
     private void addDemoRound(Long studentId, int daysAgo, int score, int avgMs, int variability,

@@ -61,7 +61,7 @@ public final class Effects {
         shake.play();
     }
 
-    /** A gentle never-ending "breathing" pulse. Returns the animation so the screen can stop it. */
+    /** A gentle never-ending pulse (grow and shrink). Returns the animation so the screen can stop it. */
     public static ScaleTransition pulse(Node node) {
         ScaleTransition pulse = new ScaleTransition(Duration.millis(800), node);
         pulse.setToX(1.06);
@@ -158,8 +158,8 @@ public final class Effects {
             star.getPoints().add(r * Math.cos(angle));
             star.getPoints().add(r * Math.sin(angle));
         }
-        star.setFill(filled ? Color.web("#facc15") : Color.web("#ffffff", 0.18));
-        star.setStroke(filled ? Color.web("#f59e0b") : Color.web("#ffffff", 0.35));
+        star.setFill(filled ? Color.web("#facc15") : Color.web("#e2e8f0"));
+        star.setStroke(filled ? Color.web("#f59e0b") : Color.web("#cbd5e1"));
         star.setStrokeWidth(1.5);
         return star;
     }
@@ -169,7 +169,7 @@ public final class Effects {
         SVGPath path = new SVGPath();
         path.setContent("M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09"
                 + "C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z");
-        path.setFill(full ? Color.web("#f43f5e") : Color.web("#ffffff", 0.2));
+        path.setFill(full ? Color.web("#f43f5e") : Color.web("#cbd5e1"));
         path.setScaleX(1.4);
         path.setScaleY(1.4);
         return new Group(path);

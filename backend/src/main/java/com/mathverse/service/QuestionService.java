@@ -10,42 +10,53 @@ import com.mathverse.model.PercentageQuestion;
 import com.mathverse.model.Question;
 import org.springframework.stereotype.Service;
 
+import java.util.List;
 import java.util.Random;
 
 /**
- * Creates a random grade 6-7 question for a difficulty level (1-3).
- * Concept: POLYMORPHISM - the method returns the parent type "Question", but the real
+ * Creates a grade 6-7 question for a difficulty level (1-3).
+ * If we know the student, BKT chooses the topic (weak topics come up more often).
+ * Concept: POLYMORPHISM - createQuestion() returns the parent type "Question", but the real
  * object is one of 7 subclasses. The caller never needs to know which one.
  */
 @Service
 public class QuestionService {
 
-    private static final int NUMBER_OF_TOPICS = 7;
+    // The topic names must match what each Question subclass returns from getTopic().
+    public static final List<String> TOPICS = List.of(
+            "Integers", "Fractions", "Decimals", "Percentages", "BODMAS", "Equations", "HCF & LCM");
 
+    private final BktService bktService;
     private final Random random = new Random();
 
-    public Question generateQuestion(int level) {
-        // Keep level inside the allowed range 1..3
-        if (level < 1) {
-            level = 1;
-        }
-        if (level > 3) {
-            level = 3;
-        }
+    public QuestionService(BktService bktService) {
+        this.bktService = bktService;
+    }
 
-        int topic = random.nextInt(NUMBER_OF_TOPICS); // 0..6
+    /** studentId may be null (then the topic is fully random). */
+    public Question generateQuestion(int level, Long studentId) {
+        String topic;
+        if (studentId == null) {
+            topic = TOPICS.get(random.nextInt(TOPICS.size()));
+        } else {
+            topic = bktService.chooseTopic(studentId);
+        }
+        return createQuestion(topic, Math.max(1, Math.min(3, level)));
+    }
+
+    public Question createQuestion(String topic, int level) {
         switch (topic) {
-            case 0:
+            case "Integers":
                 return new IntegerQuestion(level);
-            case 1:
+            case "Fractions":
                 return new FractionQuestion(level);
-            case 2:
+            case "Decimals":
                 return new DecimalQuestion(level);
-            case 3:
+            case "Percentages":
                 return new PercentageQuestion(level);
-            case 4:
+            case "BODMAS":
                 return new BodmasQuestion(level);
-            case 5:
+            case "Equations":
                 return new EquationQuestion(level);
             default:
                 return new LcmHcfQuestion(level);

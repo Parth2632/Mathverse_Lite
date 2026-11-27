@@ -1,11 +1,13 @@
 package com.mathverse.client;
 
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mathverse.client.model.DashboardData;
 import com.mathverse.client.model.QuestionData;
 import com.mathverse.client.model.SaveResult;
 import com.mathverse.client.model.SessionResultData;
+import com.mathverse.client.model.TopicMasteryData;
 import com.mathverse.client.model.UserInfo;
 import javafx.application.Platform;
 import javafx.scene.control.Alert;
@@ -17,6 +19,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -61,10 +64,36 @@ public class ApiClient {
         }
     }
 
-    /** GET /api/questions/next?level=N */
-    public QuestionData getNextQuestion(int level) {
+    /**
+     * POST /api/register. Returns the new user, or null if the server is down.
+     * Throws RegistrationFailedException with the server's message if the data is not accepted.
+     */
+    public UserInfo register(String username, String password, String role, String childUsername)
+            throws RegistrationFailedException {
         try {
-            HttpResponse<String> response = get("/questions/next?level=" + level);
+            Map<String, String> body = new HashMap<>();
+            body.put("username", username);
+            body.put("password", password);
+            body.put("role", role);
+            body.put("childUsername", childUsername);
+
+            HttpResponse<String> response = post("/register", mapper.writeValueAsString(body));
+            if (response.statusCode() == 200) {
+                return mapper.readValue(response.body(), UserInfo.class);
+            }
+            // The server sends {"error":"..."}; readTree lets us read one field without a class.
+            String message = mapper.readTree(response.body()).path("error").asText("Sign-up failed.");
+            throw new RegistrationFailedException(message);
+        } catch (IOException | InterruptedException e) {
+            showServerDownAlert();
+            return null;
+        }
+    }
+
+    /** GET /api/questions/next?level=N&studentId=X (the server uses BKT to choose the topic) */
+    public QuestionData getNextQuestion(int level, Long studentId) {
+        try {
+            HttpResponse<String> response = get("/questions/next?level=" + level + "&studentId=" + studentId);
             return mapper.readValue(response.body(), QuestionData.class);
         } catch (IOException | InterruptedException e) {
             showServerDownAlert();
@@ -92,6 +121,21 @@ public class ApiClient {
             HttpResponse<String> response = get("/students/" + studentId + "/dashboard");
             if (response.statusCode() == 200) {
                 return mapper.readValue(response.body(), DashboardData.class);
+            }
+            return null;
+        } catch (IOException | InterruptedException e) {
+            showServerDownAlert();
+            return null;
+        }
+    }
+
+    /** GET /api/students/{id}/mastery - BKT mastery of every topic, or null. */
+    public List<TopicMasteryData> getMastery(Long studentId) {
+        try {
+            HttpResponse<String> response = get("/students/" + studentId + "/mastery");
+            if (response.statusCode() == 200) {
+                // A List<...> needs a TypeReference so Jackson knows the type of the items.
+                return mapper.readValue(response.body(), new TypeReference<List<TopicMasteryData>>() { });
             }
             return null;
         } catch (IOException | InterruptedException e) {

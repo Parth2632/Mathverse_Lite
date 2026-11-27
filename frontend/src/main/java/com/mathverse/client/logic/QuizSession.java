@@ -1,5 +1,6 @@
 package com.mathverse.client.logic;
 
+import com.mathverse.client.model.AnswerRecordData;
 import com.mathverse.client.model.SessionResultData;
 
 import java.util.ArrayList;
@@ -19,7 +20,8 @@ import java.util.List;
  *
  * Attention signals it measures (sent to the server, which calculates the focus score):
  *   impulsive answers, slow answers ("possible distraction"), time-outs, idle events,
- *   window switches, answer-speed variability, and accuracy in the first vs second half.
+ *   window switches, webcam look-aways, answer-speed variability, and accuracy in the
+ *   first vs second half. Each answer's topic is also sent so the server can update BKT mastery.
  */
 public class QuizSession {
 
@@ -44,23 +46,25 @@ public class QuizSession {
     private int idleEvents = 0;
     private int focusLostEvents = 0;
     private int slowAnswers = 0;
+    private int lookAwayEvents = 0;
+    private boolean cameraUsed = false;
 
-    public Attempt recordAnswer(boolean correct, long responseTimeMs) {
-        return record(correct, responseTimeMs, false);
+    public Attempt recordAnswer(String topic, boolean correct, long responseTimeMs) {
+        return record(topic, correct, responseTimeMs, false);
     }
 
-    public Attempt recordTimeout(long responseTimeMs) {
-        return record(false, responseTimeMs, true);
+    public Attempt recordTimeout(String topic, long responseTimeMs) {
+        return record(topic, false, responseTimeMs, true);
     }
 
-    private Attempt record(boolean correct, long responseTimeMs, boolean timedOut) {
+    private Attempt record(String topic, boolean correct, long responseTimeMs, boolean timedOut) {
         // "Possible distraction" = much slower than usual. Checked BEFORE adding this answer.
         lastWasSlow = !timedOut && isMuchSlowerThanUsual(responseTimeMs);
         if (lastWasSlow) {
             slowAnswers++;
         }
 
-        Attempt attempt = new Attempt(correct, responseTimeMs, timedOut, hintUsedThisQuestion);
+        Attempt attempt = new Attempt(topic, correct, responseTimeMs, timedOut, hintUsedThisQuestion);
         attempts.add(attempt);
 
         int levelBefore = level;
@@ -141,6 +145,14 @@ public class QuizSession {
 
     public void addFocusLostEvent() {
         focusLostEvents++;
+    }
+
+    public void addLookAwayEvent() {
+        lookAwayEvents++;
+    }
+
+    public void setCameraUsed(boolean cameraUsed) {
+        this.cameraUsed = cameraUsed;
     }
 
     // ----- results -----
@@ -253,6 +265,11 @@ public class QuizSession {
         result.setImpulsiveAnswers(getImpulsiveCount());
         result.setSlowAnswers(slowAnswers);
         result.setTimeouts(getTimeoutCount());
+        result.setCameraUsed(cameraUsed);
+        result.setLookAwayEvents(lookAwayEvents);
+        for (Attempt a : attempts) {
+            result.getAnswers().add(new AnswerRecordData(a.getTopic(), a.isCorrect())); // for BKT
+        }
         if (total >= 4) {
             result.setEarlyAccuracy(accuracyBetween(0, half));
             result.setLateAccuracy(accuracyBetween(half, total));

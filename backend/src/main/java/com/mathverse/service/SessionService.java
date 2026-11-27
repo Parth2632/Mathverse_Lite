@@ -1,6 +1,8 @@
 package com.mathverse.service;
 
+import com.mathverse.dto.AnswerRecord;
 import com.mathverse.dto.AttentionProfile;
+import com.mathverse.dto.TopicMasteryResponse;
 import com.mathverse.dto.DashboardResponse;
 import com.mathverse.dto.SessionSaveResponse;
 import com.mathverse.dto.UserResponse;
@@ -28,14 +30,17 @@ public class SessionService {
     private final UserRepository userRepository;
     private final AttentionService attentionService;
     private final ProgressService progressService;
+    private final BktService bktService;
 
-    // Spring injects all four dependencies through this one constructor.
+    // Spring injects all five dependencies through this one constructor.
     public SessionService(SessionResultRepository sessionResultRepository, UserRepository userRepository,
-                          AttentionService attentionService, ProgressService progressService) {
+                          AttentionService attentionService, ProgressService progressService,
+                          BktService bktService) {
         this.sessionResultRepository = sessionResultRepository;
         this.userRepository = userRepository;
         this.attentionService = attentionService;
         this.progressService = progressService;
+        this.bktService = bktService;
     }
 
     public SessionSaveResponse saveSession(SessionResult result) {
@@ -53,6 +58,15 @@ public class SessionService {
         result.setAccuracy(result.getScore() * 100.0 / result.getTotal());
         result.setFocusScore(attentionService.calculateFocusScore(result));
         sessionResultRepository.save(result);
+
+        // Update BKT topic mastery, one answer at a time, in the order they were given.
+        if (result.getAnswers() != null) {
+            for (AnswerRecord answer : result.getAnswers()) {
+                if (QuestionService.TOPICS.contains(answer.getTopic())) {
+                    bktService.recordAnswer(student.getId(), answer.getTopic(), answer.isCorrect());
+                }
+            }
+        }
 
         Rank rankBefore = Rank.fromXp(student.getXp());
         long roundsPlayed = sessionResultRepository.countByStudentId(student.getId());
@@ -72,7 +86,25 @@ public class SessionService {
         List<SessionResult> sessions = sessionResultRepository.findByStudentIdOrderByDateDesc(studentId);
         AttentionProfile profile = attentionService.buildProfile(sessions);
         List<String> insights = attentionService.buildInsights(profile, sessions);
-        return new DashboardResponse(new UserResponse(student), sessions, profile, insights);
+        List<TopicMasteryResponse> mastery = bktService.getMastery(studentId);
+
+        // Suggest the weakest topic that has been practised (BKT knowledge is lowest).
+        TopicMasteryResponse weakest = null;
+        for (TopicMasteryResponse topic : mastery) {
+            if (topic.getAttempts() > 0 && (weakest == null || topic.getPercent() < weakest.getPercent())) {
+                weakest = topic;
+            }
+        }
+        if (weakest != null && weakest.getPercent() < 60) {
+            insights.add(0, "Maths focus: " + weakest.getTopic() + " is the weakest topic ("
+                    + weakest.getPercent() + "% mastery). The game will show it more often.");
+        }
+        return new DashboardResponse(new UserResponse(student), sessions, profile, insights, mastery);
+    }
+
+    public List<TopicMasteryResponse> getMastery(Long studentId) {
+        findStudent(studentId);
+        return bktService.getMastery(studentId);
     }
 
     private User findStudent(Long studentId) {

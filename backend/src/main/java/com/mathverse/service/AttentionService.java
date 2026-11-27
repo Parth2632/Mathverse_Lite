@@ -15,7 +15,7 @@ import java.util.List;
  *   - impulsive answers   (answering too fast and wrong)          -> impulse control
  *   - accuracy dropping in the second half of a round              -> sustained attention
  *   - answer speed changing a lot from question to question        -> consistency
- *   - idle time and switching to other windows                     -> engagement
+ *   - idle time, switching windows, looking away (webcam)          -> engagement
  * They can show PATTERNS worth talking about. They can NOT diagnose ADHD - only a professional can.
  */
 @Service
@@ -31,6 +31,7 @@ public class AttentionService {
         score -= r.getImpulsiveAnswers() * 6;
         score -= r.getTimeouts() * 5;
         score -= r.getSlowAnswers() * 4;
+        score -= r.getLookAwayEvents() * 4;   // 0 when the webcam tracker is not used
         if (r.getResponseVariability() > 50) {
             score -= (r.getResponseVariability() - 50) / 2;
         }
@@ -61,7 +62,7 @@ public class AttentionService {
             variability += r.getResponseVariability();
             accuracyDrop += Math.max(0, r.getEarlyAccuracy() - r.getLateAccuracy());
             slowAndTimeouts += r.getSlowAnswers() + r.getTimeouts();
-            idleAndSwitches += r.getIdleEvents() + r.getFocusLostEvents();
+            idleAndSwitches += r.getIdleEvents() + r.getFocusLostEvents() + r.getLookAwayEvents();
         }
 
         // Turn each average into a 0-100 score (higher = better).
@@ -82,7 +83,7 @@ public class AttentionService {
         }
 
         if (profile.getEngagement() < 60) {
-            insights.add("Often went idle or switched to other windows. Try shorter rounds in a quiet place.");
+            insights.add("Often went idle, looked away or switched windows. Try shorter rounds in a quiet place.");
         }
         if (profile.getImpulseControl() < 60) {
             insights.add("Several fast, incorrect answers. Encourage reading all four options before choosing.");

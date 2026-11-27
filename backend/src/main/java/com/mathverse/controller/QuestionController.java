@@ -9,7 +9,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * REST endpoint that gives the next question: GET /api/questions/next?level=2
+ * REST endpoint that gives the next question: GET /api/questions/next?level=2&studentId=1
+ * (studentId is optional; with it, BKT picks a topic the student needs to practise.)
  * Concepts: controller layer, query parameters, polymorphism (works with any Question subclass).
  */
 @RestController
@@ -22,10 +23,11 @@ public class QuestionController {
         this.questionService = questionService;
     }
 
-    // @GetMapping = handle HTTP GET. @RequestParam = read "?level=N" from the URL (default 1).
+    // @GetMapping = handle HTTP GET. @RequestParam = read "?level=N" from the URL.
     @GetMapping("/next")
-    public QuestionResponse next(@RequestParam(defaultValue = "1") int level) {
-        Question question = questionService.generateQuestion(level);
+    public QuestionResponse next(@RequestParam(defaultValue = "1") int level,
+                                 @RequestParam(required = false) Long studentId) {
+        Question question = questionService.generateQuestion(level, studentId);
         // getText(), getOptions() etc. run the subclass's own version (polymorphism).
         return new QuestionResponse(question, Math.max(1, Math.min(3, level)));
     }

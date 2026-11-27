@@ -1,14 +1,18 @@
 package com.mathverse.client.ui;
 
 import com.mathverse.client.MainApp;
+import com.mathverse.client.model.TopicMasteryData;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.control.ProgressBar;
 import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.HBox;
 import javafx.scene.layout.Pane;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.paint.Color;
 import javafx.scene.shape.Circle;
@@ -16,12 +20,12 @@ import javafx.scene.shape.Circle;
 import java.util.Random;
 
 /**
- * Parent class of every screen: theme, optional title, a starry background and an "effects layer".
+ * Parent class of every screen: theme, optional title, a soft sky background and an "effects layer".
  * Concepts: abstract class, abstract method, inheritance, overriding, constructor.
  * Each subclass overrides buildContent() to give its own content (and may override
  * isKidTheme() and onLeave()).
  *
- * Layers (back to front):  starry sky  ->  root (the real screen)  ->  effectsLayer (confetti, banners)
+ * Layers (back to front):  sky bubbles  ->  root (the real screen)  ->  effectsLayer (confetti, banners)
  */
 public abstract class BaseScreen {
 
@@ -50,7 +54,7 @@ public abstract class BaseScreen {
         StackPane stack = new StackPane();
         if (isKidTheme()) {
             stack.getStyleClass().add("kid-theme");
-            stack.getChildren().add(makeStarrySky());
+            stack.getChildren().add(makeSky());
         } else {
             stack.getStyleClass().add("parent-theme");
         }
@@ -61,7 +65,7 @@ public abstract class BaseScreen {
     /** Every screen MUST provide its own content. */
     protected abstract Node buildContent();
 
-    /** Kid screens use the space theme. The parent dashboard overrides this to return false. */
+    /** Kid screens use the bright sky theme. The parent dashboard overrides this to return false. */
     protected boolean isKidTheme() {
         return true;
     }
@@ -85,17 +89,45 @@ public abstract class BaseScreen {
         return button;
     }
 
-    /** A few faint, still stars. Calm on purpose: moving backgrounds distract. */
-    private Pane makeStarrySky() {
+    /** One row of a BKT skill map: topic name, coloured bar, percent and status. Used by Home and Dashboard. */
+    protected HBox makeMasteryRow(TopicMasteryData topic) {
+        Label name = makeLabel(topic.getTopic(), "insight");
+        name.setMinWidth(110);
+        name.setWrapText(false);
+
+        ProgressBar bar = new ProgressBar(topic.getPercent() / 100.0);
+        bar.setPrefWidth(130);
+        bar.getStyleClass().add("meter");
+        if (topic.getAttempts() == 0) {
+            bar.getStyleClass().add("level-none");
+        } else if (topic.getPercent() >= 80) {
+            bar.getStyleClass().add("level-strong");
+        } else if (topic.getPercent() >= 50) {
+            bar.getStyleClass().add("level-developing");
+        } else {
+            bar.getStyleClass().add("level-support");
+        }
+
+        Label value = makeLabel(topic.getAttempts() == 0 ? topic.getStatus()
+                : topic.getPercent() + "%  " + topic.getStatus(), "small-text");
+        value.setWrapText(false);
+        value.setMinWidth(Region.USE_PREF_SIZE); // never cut the text off with "..."
+        HBox row = new HBox(10, name, bar, value);
+        row.setAlignment(Pos.CENTER_LEFT);
+        return row;
+    }
+
+    /** A few big, soft, still bubbles. Calm on purpose: moving backgrounds distract. */
+    private Pane makeSky() {
         Pane sky = new Pane();
         sky.setMouseTransparent(true);
-        Random random = new Random(42); // same "seed" = the stars are always in the same place
-        for (int i = 0; i < 45; i++) {
-            Circle star = new Circle(0.6 + random.nextDouble() * 1.6, Color.WHITE);
-            star.setOpacity(0.2 + random.nextDouble() * 0.5);
-            star.setLayoutX(random.nextDouble() * 1600);
-            star.setLayoutY(random.nextDouble() * 1000);
-            sky.getChildren().add(star);
+        Random random = new Random(42); // same "seed" = the bubbles are always in the same place
+        for (int i = 0; i < 9; i++) {
+            Circle bubble = new Circle(40 + random.nextDouble() * 90, Color.WHITE);
+            bubble.setOpacity(0.25 + random.nextDouble() * 0.3);
+            bubble.setLayoutX(random.nextDouble() * 1300);
+            bubble.setLayoutY(random.nextDouble() * 850);
+            sky.getChildren().add(bubble);
         }
         return sky;
     }

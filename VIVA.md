@@ -57,6 +57,7 @@ They are fixed sets of values that also carry data (title, minimum XP, descripti
 ## Attention tracking
 
 ### 16. Which attention signals do you measure, and how?
+- **Look-aways (optional):** the MediaPipe webcam helper (Q32–35).
 - **Idle:** a 12 s `PauseTransition` restarted by an event filter on every input event.
 - **Window switching:** a `ChangeListener` on `stage.focusedProperty()`.
 - **Response time:** `System.currentTimeMillis()` when the question appears and when it is answered.
@@ -88,15 +89,15 @@ It is clamped to 0–100. These are fixed, explainable rules.
 ### 19. How is the attention profile built?
 `buildProfile()` averages the last 5 rounds into 5 scores (0–100): focus, sustained attention (accuracy drop, slow answers and time-outs), impulse control (impulsive rate), consistency (variability) and engagement (idle + switches). The dashboard colours each one Strong (75+), Developing (50–74) or Needs support (<50). `buildInsights()` turns low scores and trends into sentences for the parent.
 
-### 20. Why is this rule-based and not machine learning?
-ML needs a large labelled dataset (children with known diagnoses), which we don't have, and its decisions are hard to explain. Fixed rules are transparent: every point lost can be explained to a parent or examiner, the results are predictable, and the rules are easy to change. This also applies to the adaptive difficulty (3 right → level up, 2 wrong → level down).
+### 20. Why is the attention scoring rule-based and not machine learning?
+ML needs a large labelled dataset (children with known diagnoses), which we don't have, and its decisions are hard to explain. Fixed rules are transparent: every point lost can be explained to a parent or examiner, the results are predictable, and the rules are easy to change. The same goes for the adaptive difficulty (3 right → level up, 2 wrong → level down). The two "smart" parts are clearly separated: **BKT** is a probabilistic model for maths knowledge (Q28–31), and **MediaPipe** is a pre-trained vision model we only use, not train (Q32).
 
 ### 21. How does the game itself help children with attention difficulties?
 - One question per screen with big text, a calm background and no clutter.
 - Instant feedback (green/red, sound) and short-term rewards (XP, streaks, badges), which help with motivation.
 - A visible timer and only 10 questions per round, so each round stays short.
 - A gentle nudge instead of a punishment when idle.
-- A guided breathing break after every round.
+- A 10-second stretch break with a stick figure to copy after every round (movement helps restless children reset).
 - Adaptive difficulty that avoids both boredom and frustration.
 
 ## JavaFX, threads, HTTP
@@ -118,6 +119,49 @@ JavaFX controls may only be changed on the JavaFX Application Thread. Saving a r
 - banners = zoom → pause → fade, in a `SequentialTransition`.
 
 The effects are drawn on a transparent `effectsLayer` above the screen, with `setMouseTransparent(true)` so clicks pass through. `SoundPlayer` generates sine-wave beeps with `javax.sound.sampled` (no sound files) inside a try-with-resources block.
+
+## Accounts, BKT and MediaPipe
+
+### 26. Is this a real backend, or local storage?
+It is a real backend. The JavaFX app stores nothing; every login, sign-up, round, badge and mastery value goes through the REST API to Spring Boot, which saves it in the H2 database file `backend/data/mathverse.mv.db`. You can open `http://localhost:8080/h2-console` and see the tables (`app_users`, `session_result`, `topic_mastery`, `user_badges`).
+
+### 27. How does sign-up work, and how is a parent linked to a child?
+`POST /api/register` → `AuthService.register()`:
+- checks the username (3–20 characters, letters/numbers/-/_), the password length, and that the name is free;
+- for a parent, it looks up the child's username, checks that it is a STUDENT, and stores its id in `linkedStudentId`.
+
+Any problem throws `IllegalArgumentException`, which becomes a 400 with a message. On the client, `ApiClient.register()` turns that message into a `RegistrationFailedException`, and `SignUpScreen` shows it.
+
+### 28. What is BKT, and why use it?
+Bayesian Knowledge Tracing models whether a student has *learned* a skill, not just whether they got the last answer right. It keeps P(known) per topic and updates it with Bayes' rule after every answer. Its slip and guess parameters stop one lucky guess or one careless mistake from swinging the estimate too much. With 4 options a random guess is right 25% of the time, so P(guess) = 0.25. It is widely used in intelligent tutoring systems.
+
+### 29. Walk through one BKT update.
+Start with P(L) = 0.20 and a correct answer:
+1. Probability of knowing it, given the correct answer: `0.20 × 0.9 / (0.20 × 0.9 + 0.80 × 0.25) = 0.18 / 0.38 = 0.47`.
+2. Add the chance of learning from this practice: `0.47 + 0.53 × 0.10 = 0.53`.
+
+A wrong answer from 0.53 gives `0.53 × 0.1 / (0.053 + 0.47 × 0.75) ≈ 0.13`, then `+ learning ≈ 0.22`. The topic counts as mastered at 0.95.
+
+### 30. Is BKT machine learning?
+BKT is a *probabilistic model*. In research its four parameters are usually fitted from many students' data (for example with expectation-maximisation), which is the "learning" part. We use fixed textbook-style values because we have no dataset. So the model is real Bayesian inference, but the parameters are set by hand and not trained.
+
+### 31. How does BKT change the game?
+`BktService.chooseTopic()` does a weighted random pick. Each topic's weight is `(1 − P(known)) + 0.15`, so weak topics come up much more often, while mastered ones still appear for review. In testing, an unstarted topic came up about 10 times more often than a mastered one. The child sees a skill map; the parent sees mastery bars and a "Maths focus" suggestion. The answers are sent with the round (`SessionResult.answers`, marked `@Transient`), and the server updates mastery one answer at a time.
+
+### 32. What is MediaPipe and how is it used?
+MediaPipe is Google's library for on-device machine-learning vision models. We use its **Face Landmarker**, a pre-trained neural network that finds 478 points on a face in each webcam frame. We did not train it; we only use its output. It runs in Python, because MediaPipe has no Java desktop version, as a small helper program (`attention-tracker/tracker.py`).
+
+### 33. How do you decide "looking" vs "away"?
+We compare the nose tip with the middle of the face. **Yaw** (left/right) is `(nose.x − middle of the cheeks) / face width`; **pitch** (up/down) uses the forehead and chin the same way. The first 30 frames set the child's normal "looking at the screen" position (calibration). If the head turns more than 0.16 of the face width sideways or 0.13 of the face height up/down, the state is AWAY. With no face at all it is NO_FACE. The values are smoothed so the state doesn't flicker.
+
+### 34. How does the Java game get data from Python?
+Inter-process communication over HTTP. The Python helper runs a tiny web server on `localhost:5050` that returns `{"state":"LOOKING"}`. `WebcamTracker.java` asks for it every 0.4 s on a daemon thread and stores the answer in `volatile` fields, which the JavaFX thread reads twice a second through a `Timeline`. An AWAY/NO_FACE period of 2+ s counts as one look-away; the game shows "Eyes on the question!" and the count goes into the focus score.
+
+### 35. What about privacy, and what if there is no webcam?
+Frames are processed in memory and immediately discarded: nothing is recorded, saved or sent, and the helper only listens on `127.0.0.1`. The parent sees a number (look-aways), never images. If the helper isn't running or there is no camera, `WebcamTracker` simply reports "OFF", `cameraUsed` is false, the dashboard shows "-" and the focus score ignores the camera. The tracker is entirely optional.
+
+### 36. Is webcam head-pose real eye tracking?
+No. It estimates **head direction**, not eye gaze. A child can look away with their eyes without turning their head, and lighting or glasses can affect detection. It is a reasonable, low-cost proxy that adds one more signal. That is another reason we never present the results as a diagnosis.
 
 ### Bonus: Is the login secure? Can the XP be cheated?
 Passwords are plain text only for simplicity (a comment says so); a real app would hash them with BCrypt and use Spring Security with tokens. XP is calculated on the client, so the server checks it is between 0 and 100 per question. A real app would calculate the XP on the server from the individual answers.

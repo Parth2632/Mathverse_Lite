@@ -46,7 +46,11 @@ public class LoginScreen extends BaseScreen {
         passwordField.setOnAction(event -> handleLogin());
         Effects.addHoverGrow(loginButton);
 
-        VBox box = new VBox(18, logo, subtitle, usernameField, passwordField, loginButton, errorLabel, hint);
+        Button signUpButton = makeButton("New here? Create an account", "ghost-button");
+        signUpButton.setOnAction(event -> app.showScreen(new SignUpScreen(app)));
+
+        VBox box = new VBox(18, logo, subtitle, usernameField, passwordField, loginButton, errorLabel,
+                signUpButton, hint);
         box.setAlignment(Pos.CENTER);
         return box;
     }

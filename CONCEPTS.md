@@ -9,7 +9,7 @@ Paths are shortened: `backend/.../` = `backend/src/main/java/com/mathverse/`, `f
 | **Abstract class** | `backend/.../model/Question.java` | `getTopic()`, `getText()`, `getCorrectAnswer()`, `getHint()`, `getWrongAnswerIdeas()` | A general "question" has no answer, so every subclass must provide these. |
 | **Template method** | `Question.java` | `getOptions()` | One shared method that calls the subclasses' overridden methods to build the 4 shuffled options. |
 | **Inheritance** | `IntegerQuestion`, `FractionQuestion`, `DecimalQuestion`, `PercentageQuestion`, `BodmasQuestion`, `EquationQuestion`, `LcmHcfQuestion` | `extends Question` | 7 subclasses reuse the helpers `gcd()`, `fraction()`, `numberIdeas()`. |
-| **Abstract class (client)** | `frontend/.../ui/BaseScreen.java` | `buildContent()` | Every screen gets the same theme, starry sky and effects layer. |
+| **Abstract class (client)** | `frontend/.../ui/BaseScreen.java` | `buildContent()` | Every screen gets the same theme, sky background and effects layer. |
 | **Inheritance (client)** | `LoginScreen`, `HomeScreen`, `QuizScreen`, `ResultScreen`, `DashboardScreen` | `extends BaseScreen` | |
 | **Constructors / super()** | every Question subclass and every screen | `super(level)`, `super(app, "Parent dashboard")` | Runs the parent constructor first. |
 | **Overriding** | Question subclasses | `getText()` etc. with `@Override` | |
@@ -62,7 +62,7 @@ Paths are shortened: `backend/.../` = `backend/src/main/java/com/mathverse/`, `f
 | **Keyboard events** | `QuizScreen.handleKey()` | `addEventHandler(KeyEvent.KEY_PRESSED, ...)` | Keys 1–4 / A–D answer. |
 | **Event filter** | `QuizScreen.setUpIdleDetection()` | `addEventFilter(InputEvent.ANY, ...)` | Any input resets the idle timer. |
 | **Properties + binding** | `QuizScreen` | `timerBar.progressProperty().bind(timeLeft)` | The bar follows the property automatically. |
-| **Timeline + KeyValue** | `QuizScreen.startQuestionTimer()`, `ResultScreen.buildBreakCard()` | | Animates a value over time: 30 s timer, breathing bubble. |
+| **Timeline + KeyValue** | `QuizScreen.startQuestionTimer()` | | Animates a value over time: the 30 s timer bar. |
 | **Timeline as a ticker** | `ResultScreen` countdown | `KeyFrame` every 1 s, `setCycleCount(10)` | |
 | **PauseTransition** | idle timer, 1.8 s pause after each answer | | |
 | **Transitions** | `Effects.java` | `ScaleTransition`, `TranslateTransition`, `FadeTransition`, `RotateTransition`, `Parallel/SequentialTransition` | pop, shake, confetti, banners. |
@@ -70,6 +70,24 @@ Paths are shortened: `backend/.../` = `backend/src/main/java/com/mathverse/`, `f
 | **Platform.runLater** | `finishRound()`, `loadDashboard()`, `ApiClient.showServerDownAlert()` | | UI updates must run on the JavaFX Application Thread. |
 | **CSS styling** | `frontend/src/main/resources/styles.css` | style classes like `option`, `correct`, `timer-danger` | Look and logic are kept separate. |
 | **Charts and tables** | `DashboardScreen` | `LineChart`, `TableView`, `PropertyValueFactory` | |
+
+## New: accounts, BKT and the webcam helper
+
+| Concept | File | Method / place | What to say |
+|---|---|---|---|
+| **Validation + exceptions** | `backend/.../service/AuthService.java` | `register()` | Checks length, allowed characters (regex), duplicates and the child link; each problem throws `IllegalArgumentException` → 400 with a clear message. |
+| **Custom checked exception across layers** | `frontend/.../RegistrationFailedException.java`, `ApiClient.register()`, `SignUpScreen.handleSignUp()` | | The server's error message travels into the exception and is shown on screen. |
+| **ToggleGroup + listener** | `SignUpScreen.buildContent()` | `selectedToggleProperty().addListener(...)` | Shows the child-username field only for parents. |
+| **Probabilistic model (BKT)** | `backend/.../service/BktService.java` | `updateKnowledge()` | Bayes' rule with slip/guess/learn; a pure function, easy to test by hand. |
+| **Weighted random choice** | `BktService.chooseTopic()` | | Weak topics get bigger "slices of the wheel". |
+| **Derived query with two conditions** | `TopicMasteryRepository` | `findByStudentIdAndTopic` | `WHERE student_id = ? AND topic = ?` |
+| **@Transient** | `SessionResult.answers` | | Received as JSON and used for BKT, but not stored as a column. |
+| **Immutable list** | `QuestionService.TOPICS` | `List.of(...)` | A fixed list that cannot be changed. |
+| **TypeReference (generics)** | `ApiClient.getMastery()` | `new TypeReference<List<TopicMasteryData>>() { }` | Tells Jackson the item type of a JSON array. |
+| **Inter-process communication** | `attention-tracker/tracker.py` ↔ `frontend/.../WebcamTracker.java` | HTTP on localhost:5050 | Python (MediaPipe) and Java are separate programs talking through a tiny local REST endpoint. |
+| **volatile + polling thread** | `WebcamTracker` | `start()`, `updateState()` | The background thread writes the state; the JavaFX thread reads it safely. |
+| **Shared method in the parent class** | `BaseScreen.makeMasteryRow()` | | Used by both `HomeScreen` and `DashboardScreen` (code reuse through inheritance). |
+| **Drawing with shapes** | `ResultScreen.makeStickFigure()` | `Circle`, `Line`, `Group` | Stretch-break figure built from simple shapes. |
 
 ## Rule-based logic (not machine learning)
 

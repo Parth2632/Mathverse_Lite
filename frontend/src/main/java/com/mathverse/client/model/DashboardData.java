@@ -13,9 +13,13 @@ public class DashboardData {
     private List<SessionResultData> sessions = new ArrayList<>(); // newest first
     private AttentionProfileData profile;                         // null if no rounds yet
     private List<String> insights = new ArrayList<>();
+    private List<TopicMasteryData> mastery = new ArrayList<>();
 
     public DashboardData() {
     }
+
+    public List<TopicMasteryData> getMastery() { return mastery; }
+    public void setMastery(List<TopicMasteryData> mastery) { this.mastery = mastery; }
 
     public UserInfo getStudent() { return student; }
     public List<SessionResultData> getSessions() { return sessions; }

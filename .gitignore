@@ -4,6 +4,10 @@ target/
 # H2 database files (created when the backend runs)
 backend/data/
 
+# Python virtual environment for the webcam tracker (created by setup-tracker.bat)
+attention-tracker/.venv/
+__pycache__/
+
 # IDE files
 .idea/
 *.iml

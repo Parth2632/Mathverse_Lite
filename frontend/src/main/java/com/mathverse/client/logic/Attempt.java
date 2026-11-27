@@ -14,8 +14,10 @@ public class Attempt {
     private final boolean timedOut;
     private final boolean usedHint;
     private final boolean impulsive;
+    private final String topic;
 
-    public Attempt(boolean correct, long responseTimeMs, boolean timedOut, boolean usedHint) {
+    public Attempt(String topic, boolean correct, long responseTimeMs, boolean timedOut, boolean usedHint) {
+        this.topic = topic;
         this.correct = correct;
         this.responseTimeMs = responseTimeMs;
         this.timedOut = timedOut;
@@ -23,6 +25,7 @@ public class Attempt {
         this.impulsive = !correct && !timedOut && responseTimeMs < IMPULSIVE_LIMIT_MS;
     }
 
+    public String getTopic() { return topic; }
     public boolean isCorrect() { return correct; }
     public long getResponseTimeMs() { return responseTimeMs; }
     public boolean isTimedOut() { return timedOut; }

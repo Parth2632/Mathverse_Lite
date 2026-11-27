@@ -2,6 +2,9 @@ package com.mathverse.client.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
  * Client copy of one round's result. Sent to POST /api/sessions and shown in the parent's table.
  * Concepts: encapsulation; the TableView reads the getters by name (e.g. "focusScore" -> getFocusScore()).
@@ -26,9 +29,25 @@ public class SessionResultData {
     private double earlyAccuracy;
     private double lateAccuracy;
     private int focusScore;
+    private boolean cameraUsed;
+    private int lookAwayEvents;
+    private List<AnswerRecordData> answers = new ArrayList<>();
 
     public SessionResultData() {
     }
+
+    // "-" when the webcam tracker was not running during that round.
+    @JsonIgnore
+    public String getLookAwayText() {
+        return cameraUsed ? String.valueOf(lookAwayEvents) : "-";
+    }
+
+    public boolean isCameraUsed() { return cameraUsed; }
+    public int getLookAwayEvents() { return lookAwayEvents; }
+    public List<AnswerRecordData> getAnswers() { return answers; }
+    public void setCameraUsed(boolean cameraUsed) { this.cameraUsed = cameraUsed; }
+    public void setLookAwayEvents(int lookAwayEvents) { this.lookAwayEvents = lookAwayEvents; }
+    public void setAnswers(List<AnswerRecordData> answers) { this.answers = answers; }
 
     // ----- nicer text for the table. @JsonIgnore = do not send these to the server. -----
 

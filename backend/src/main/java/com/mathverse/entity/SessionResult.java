@@ -1,11 +1,15 @@
 package com.mathverse.entity;
 
+import com.mathverse.dto.AnswerRecord;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Transient;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * The result of one round (up to 10 questions) played by a student, including the
@@ -42,11 +46,26 @@ public class SessionResult {
     private double earlyAccuracy;      // accuracy in the first half of the round
     private double lateAccuracy;       // accuracy in the second half of the round
 
+    // ----- optional webcam tracker (MediaPipe helper) -----
+    private boolean cameraUsed;        // false if the tracker was not running
+    private int lookAwayEvents;        // looked away from the screen for 2+ seconds
+
     // ----- calculated by the server (AttentionService) -----
     private int focusScore;            // 0-100
 
+    // @Transient = NOT saved as a column. The client sends each answer's topic so BKT can update mastery.
+    @Transient
+    private List<AnswerRecord> answers = new ArrayList<>();
+
     public SessionResult() {
     }
+
+    public boolean isCameraUsed() { return cameraUsed; }
+    public int getLookAwayEvents() { return lookAwayEvents; }
+    public List<AnswerRecord> getAnswers() { return answers; }
+    public void setCameraUsed(boolean cameraUsed) { this.cameraUsed = cameraUsed; }
+    public void setLookAwayEvents(int lookAwayEvents) { this.lookAwayEvents = lookAwayEvents; }
+    public void setAnswers(List<AnswerRecord> answers) { this.answers = answers; }
 
     public Long getId() { return id; }
     public Long getStudentId() { return studentId; }

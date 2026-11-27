@@ -1,6 +1,7 @@
 package com.mathverse.client.ui;
 
 import com.mathverse.client.MainApp;
+import com.mathverse.client.WebcamTracker;
 import com.mathverse.client.logic.Attempt;
 import com.mathverse.client.logic.PowerUpUnavailableException;
 import com.mathverse.client.logic.QuizSession;
@@ -41,6 +42,7 @@ import java.util.List;
  * It also measures attention signals (behaviour patterns, NOT a diagnosis):
  *   - idle detection: no key/mouse input for 12 s -> gentle "Still with me?" nudge
  *   - window switching: the game window lost focus (the child went to another app)
+ *   - webcam look-aways (optional MediaPipe helper, see WebcamTracker)
  *   - response time of every answer (System.currentTimeMillis())
  *   - impulsive / slow answers and time-outs (counted in QuizSession)
  *
@@ -76,6 +78,11 @@ public class QuizScreen extends BaseScreen {
     private Timeline questionTimer;
     private PauseTransition idleTimer;
     private ChangeListener<Boolean> windowFocusListener;
+
+    private final WebcamTracker webcam = new WebcamTracker();
+    private Timeline webcamCheck;
+    private int lookAwaysSeen = 0;
+    private Label cameraLabel;
 
     public QuizScreen(MainApp app) {
         super(app, null);
@@ -138,7 +145,12 @@ public class QuizScreen extends BaseScreen {
         hintButton.setFocusTraversable(false);
         hintButton.setOnAction(event -> useHint());
         messageLabel = makeLabel("", "message");
-        HBox bottom = new HBox(14, fiftyButton, hintButton, messageLabel);
+        HBox.setHgrow(messageLabel, Priority.ALWAYS);
+        messageLabel.setMaxWidth(Double.MAX_VALUE);
+        cameraLabel = makeLabel("Camera: off", "camera-off");
+        cameraLabel.setWrapText(false);
+        cameraLabel.setMinWidth(Region.USE_PREF_SIZE);
+        HBox bottom = new HBox(14, fiftyButton, hintButton, messageLabel, cameraLabel);
         bottom.setAlignment(Pos.CENTER_LEFT);
 
         // Keys 1-4 or A-D also answer (event handler on the whole screen).
@@ -146,6 +158,7 @@ public class QuizScreen extends BaseScreen {
 
         setUpIdleDetection();
         setUpWindowFocusTracking();
+        setUpWebcam();
         updateHud();
         loadNextQuestion();
 
@@ -187,10 +200,47 @@ public class QuizScreen extends BaseScreen {
         app.getStage().focusedProperty().addListener(windowFocusListener);
     }
 
+    /**
+     * Optional webcam helper (MediaPipe). WebcamTracker asks the helper on a background thread;
+     * this Timeline runs on the JavaFX thread twice a second and shows what it found.
+     */
+    private void setUpWebcam() {
+        webcam.start();
+        webcamCheck = new Timeline(new KeyFrame(Duration.millis(500), event -> checkWebcam()));
+        webcamCheck.setCycleCount(Timeline.INDEFINITE);
+        webcamCheck.play();
+    }
+
+    private void checkWebcam() {
+        String state = webcam.getState();
+        cameraLabel.getStyleClass().removeAll("camera-on", "camera-away", "camera-off");
+        if (state.equals("LOOKING")) {
+            cameraLabel.setText("● Camera: focused");
+            cameraLabel.getStyleClass().add("camera-on");
+        } else if (state.equals("AWAY") || state.equals("NO_FACE")) {
+            cameraLabel.setText("● Camera: look here!");
+            cameraLabel.getStyleClass().add("camera-away");
+        } else {
+            cameraLabel.setText("Camera: off");
+            cameraLabel.getStyleClass().add("camera-off");
+        }
+
+        // A new look-away (2+ seconds) while a question is open: count it and nudge gently.
+        int total = webcam.getLookAwayEvents();
+        if (total > lookAwaysSeen) {
+            lookAwaysSeen = total;
+            if (!locked) {
+                session.addLookAwayEvent();
+                Effects.banner(effectsLayer, "Eyes on the question!");
+                SoundPlayer.nudge();
+            }
+        }
+    }
+
     // ================= questions =================
 
     private void loadNextQuestion() {
-        question = app.getApi().getNextQuestion(session.getLevel());
+        question = app.getApi().getNextQuestion(session.getLevel(), app.getCurrentUser().getId());
         if (question == null) {
             questionLabel.setText("Cannot reach the server.");
             return;
@@ -260,7 +310,7 @@ public class QuizScreen extends BaseScreen {
         questionTimer.stop();
         long responseTime = System.currentTimeMillis() - questionShownAt;
         boolean correct = index == question.getCorrectIndex();
-        Attempt attempt = session.recordAnswer(correct, responseTime);
+        Attempt attempt = session.recordAnswer(question.getTopic(), correct, responseTime);
 
         Button chosen = optionButtons[index];
         if (correct) {
@@ -295,7 +345,7 @@ public class QuizScreen extends BaseScreen {
             return;
         }
         locked = true;
-        session.recordTimeout(SECONDS_PER_QUESTION * 1000L);
+        session.recordTimeout(question.getTopic(), SECONDS_PER_QUESTION * 1000L);
         optionButtons[question.getCorrectIndex()].getStyleClass().add("correct");
         SoundPlayer.wrong();
         showMessage("Time's up! The answer is " + question.getCorrectAnswer() + ".");
@@ -375,6 +425,7 @@ public class QuizScreen extends BaseScreen {
 
     private void finishRound() {
         stopTimers();
+        session.setCameraUsed(webcam.isEverConnected());
         questionLabel.setText("Saving your score...");
         SessionResultData result = session.toResult(app.getCurrentUser().getId());
 
@@ -413,6 +464,8 @@ public class QuizScreen extends BaseScreen {
             questionTimer.stop();
         }
         idleTimer.stop();
+        webcamCheck.stop();
+        webcam.stop();
         app.getStage().focusedProperty().removeListener(windowFocusListener);
     }
 
