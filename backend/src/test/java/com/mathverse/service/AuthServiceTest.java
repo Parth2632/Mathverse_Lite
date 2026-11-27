@@ -91,7 +91,7 @@ class AuthServiceTest {
     void settingsHaveSafeDefaultsAndAreValidated() {
         User child = authService.register(request("setkid", "abcd", "STUDENT", null));
         SettingsDto settings = settingsService.getSettings(child.getId());
-        assertEquals(false, settings.isCameraAllowed(), "the camera must be OFF unless a parent allows it");
+        assertEquals(true, settings.isCameraAllowed(), "the camera is ON by default (the parent can switch it off)");
         assertEquals(10, settings.getQuestionsPerRound());
 
         settings.setQuestionsPerRound(7); // not one of 5, 10, 15

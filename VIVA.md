@@ -257,7 +257,7 @@ BCrypt is **one-way** (the password can't be calculated back from the hash). It 
 
 ### 46. How do you get consent for the webcam?
 Two levels:
-1. **The parent:** `cameraAllowed` is a setting that is **off by default** and changed in the dashboard (`PUT /api/students/{id}/settings`).
+1. **The parent:** `cameraAllowed` is a setting that is **on by default**; the parent can switch it off in the dashboard (`PUT /api/students/{id}/settings`).
 2. **The child:** before each round, `MainApp.startRound()` asks *"Can the focus camera watch this round?"*, and the child can choose *"Play without camera"*.
 
 Only if both say yes does `WebcamTracker` send `POST /start` to the Python helper. The helper keeps the **camera physically off** (light off, state PAUSED) until then. It switches off on `POST /stop` at the end of the round, or after 10 seconds without requests (if the game crashes). The home screen tells the child whether the camera is allowed. This matters because the users are children and the data is about their behaviour.

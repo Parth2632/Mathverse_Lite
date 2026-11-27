@@ -6,7 +6,7 @@ package com.mathverse.client.model;
  */
 public class SettingsData {
 
-    private boolean cameraAllowed = false;
+    private boolean cameraAllowed = true;   // on by default, the parent can switch it off
     private int questionsPerRound = 10;
     private int timerSeconds = 30;   // 0 = no timer
 

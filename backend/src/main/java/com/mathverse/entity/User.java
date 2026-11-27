@@ -58,7 +58,7 @@ public class User {
     // ----- settings chosen by the parent (students only) -----
     // Wrapper types (Boolean/Integer) because accounts created before these columns existed hold NULL;
     // the getters below turn NULL into the default value.
-    private Boolean cameraAllowed;      // may the webcam focus tracker be used? (default: no)
+    private Boolean cameraAllowed;      // may the webcam focus tracker be used? (default: yes, parent can switch it off)
     private Integer questionsPerRound;  // 5, 10 or 15 (default 10)
     private Integer timerSeconds;       // seconds per question, 0 = no timer (default 30)
 
@@ -80,7 +80,7 @@ public class User {
     public Long getLinkedStudentId() { return linkedStudentId; }
     public int getXp() { return xp; }
     public Set<Badge> getBadges() { return badges; }
-    public boolean isCameraAllowed() { return cameraAllowed != null && cameraAllowed; }
+    public boolean isCameraAllowed() { return cameraAllowed == null || cameraAllowed; }
     public int getQuestionsPerRound() { return questionsPerRound == null ? 10 : questionsPerRound; }
     public int getTimerSeconds() { return timerSeconds == null ? 30 : timerSeconds; }
     public void setCameraAllowed(boolean cameraAllowed) { this.cameraAllowed = cameraAllowed; }

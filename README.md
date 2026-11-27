@@ -30,7 +30,7 @@ To stop, close the "MathVerse App", "MathVerse Backend" and webcam windows (pres
 
 Needs **Python 3.10+**. Run **`setup-tracker.bat`** once: it creates `attention-tracker/.venv` and installs MediaPipe and OpenCV.
 After that, `start-mathverse.bat` also starts the tracker. **The camera stays OFF** (light off) until a round starts **and** both of these are true:
-1. the parent ticked *"Allow the focus camera"* in the dashboard's Settings card;
+1. the parent has not switched off *"Allow the focus camera"* in the dashboard's Settings card (it is on by default);
 2. the child clicked *"OK, use the camera"* when asked before the round.
 
 The camera switches off again when the round ends, or on its own if the game stops asking for 10 seconds. During a round the game shows "● Focused / Eyes wandering / ...".
@@ -178,7 +178,7 @@ See **CONCEPTS.md** for where each Java concept is used, and **VIVA.md** for lik
 ## Parent settings and camera consent
 
 The Settings card on the parent dashboard (`GET/PUT /api/students/{id}/settings`) controls:
-- **Focus camera allowed?** Off by default. Even when it's allowed, the child is asked before each round and can choose *"Play without camera"*.
+- **Focus camera allowed?** **On by default**; the parent can switch it off. The child is still asked before each round and can choose *"Play without camera"*.
 - **Questions per round:** 5, 10 or 15.
 - **Time per question:** off, 20, 30, 45 or 60 s.
 
