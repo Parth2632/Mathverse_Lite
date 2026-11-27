@@ -1,0 +1,125 @@
+package com.mathverse.client;
+
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.mathverse.client.model.DashboardData;
+import com.mathverse.client.model.QuestionData;
+import com.mathverse.client.model.SessionResultData;
+import com.mathverse.client.model.UserInfo;
+import javafx.application.Platform;
+import javafx.scene.control.Alert;
+
+import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
+import java.util.HashMap;
+import java.util.Map;
+
+/**
+ * The ONLY class that talks to the backend. Every HTTP call lives here.
+ * Concepts: REST over HTTP, JSON with Jackson, exception handling (try/catch),
+ * Platform.runLater (showing an Alert safely from any thread).
+ *
+ * If the backend is not running, the HTTP call throws an IOException (connection refused).
+ * We catch it, show a friendly Alert and return null, so the app never crashes.
+ */
+public class ApiClient {
+
+    private static final String BASE_URL = "http://localhost:8080/api";
+
+    private final HttpClient http;
+    private final ObjectMapper mapper;
+
+    public ApiClient() {
+        http = HttpClient.newBuilder()
+                .connectTimeout(Duration.ofSeconds(3))
+                .build();
+        mapper = new ObjectMapper();
+        // Ignore JSON fields we have no Java field for (e.g. "id"), instead of failing.
+        mapper.configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
+    }
+
+    /** POST /api/login. Returns the user, or null if the login is wrong or the server is down. */
+    public UserInfo login(String username, String password) {
+        try {
+            Map<String, String> body = new HashMap<>();
+            body.put("username", username);
+            body.put("password", password);
+
+            HttpResponse<String> response = post("/login", mapper.writeValueAsString(body));
+            if (response.statusCode() == 200) {
+                return mapper.readValue(response.body(), UserInfo.class);
+            }
+            return null; // 401 = wrong username/password
+        } catch (IOException | InterruptedException e) {
+            showServerDownAlert();
+            return null;
+        }
+    }
+
+    /** GET /api/questions/next?level=N */
+    public QuestionData getNextQuestion(int level) {
+        try {
+            HttpResponse<String> response = get("/questions/next?level=" + level);
+            return mapper.readValue(response.body(), QuestionData.class);
+        } catch (IOException | InterruptedException e) {
+            showServerDownAlert();
+            return null;
+        }
+    }
+
+    /** POST /api/sessions. Returns true if the server saved it. */
+    public boolean saveSession(SessionResultData result) {
+        try {
+            HttpResponse<String> response = post("/sessions", mapper.writeValueAsString(result));
+            return response.statusCode() == 200;
+        } catch (IOException | InterruptedException e) {
+            showServerDownAlert();
+            return false;
+        }
+    }
+
+    /** GET /api/students/{id}/sessions */
+    public DashboardData getStudentSessions(Long studentId) {
+        try {
+            HttpResponse<String> response = get("/students/" + studentId + "/sessions");
+            return mapper.readValue(response.body(), DashboardData.class);
+        } catch (IOException | InterruptedException e) {
+            showServerDownAlert();
+            return null;
+        }
+    }
+
+    // ----- small helpers so each method above stays short -----
+
+    private HttpResponse<String> get(String path) throws IOException, InterruptedException {
+        HttpRequest request = HttpRequest.newBuilder(URI.create(BASE_URL + path))
+                .GET()
+                .build();
+        return http.send(request, HttpResponse.BodyHandlers.ofString());
+    }
+
+    private HttpResponse<String> post(String path, String json) throws IOException, InterruptedException {
+        HttpRequest request = HttpRequest.newBuilder(URI.create(BASE_URL + path))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(json))
+                .build();
+        return http.send(request, HttpResponse.BodyHandlers.ofString());
+    }
+
+    private void showServerDownAlert() {
+        // UI objects may only be touched on the JavaFX Application Thread.
+        // Some API calls run on a background thread, so Platform.runLater() hands
+        // this code to the JavaFX thread to run "as soon as it can". Safe from any thread.
+        Platform.runLater(() -> {
+            Alert alert = new Alert(Alert.AlertType.ERROR);
+            alert.setTitle("Server not reachable");
+            alert.setHeaderText("Cannot connect to the MathVerse server");
+            alert.setContentText("Please start the backend first (mvn spring-boot:run) and try again.");
+            alert.show();
+        });
+    }
+}
