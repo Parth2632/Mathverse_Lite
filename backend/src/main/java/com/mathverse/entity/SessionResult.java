@@ -48,7 +48,13 @@ public class SessionResult {
 
     // ----- optional webcam tracker (MediaPipe helper) -----
     private boolean cameraUsed;        // false if the tracker was not running
-    private int lookAwayEvents;        // looked away from the screen for 2+ seconds
+    private int lookAwayEvents;        // eyes away / head turned / left for 2+ seconds
+    private double lookingPercent;     // % of the time looking at the screen
+    private double blinkRate;          // blinks per minute
+    private int yawns;
+    private int drowsyEvents;          // eyes closed for 1.5+ seconds
+    private int restlessness;          // head movement score 0-100 (fidgeting)
+    private int tooCloseEvents;        // sat too close to the screen for 3+ seconds
 
     // ----- calculated by the server (AttentionService) -----
     private int focusScore;            // 0-100
@@ -59,6 +65,19 @@ public class SessionResult {
 
     public SessionResult() {
     }
+
+    public double getLookingPercent() { return lookingPercent; }
+    public double getBlinkRate() { return blinkRate; }
+    public int getYawns() { return yawns; }
+    public int getDrowsyEvents() { return drowsyEvents; }
+    public int getRestlessness() { return restlessness; }
+    public int getTooCloseEvents() { return tooCloseEvents; }
+    public void setLookingPercent(double lookingPercent) { this.lookingPercent = lookingPercent; }
+    public void setBlinkRate(double blinkRate) { this.blinkRate = blinkRate; }
+    public void setYawns(int yawns) { this.yawns = yawns; }
+    public void setDrowsyEvents(int drowsyEvents) { this.drowsyEvents = drowsyEvents; }
+    public void setRestlessness(int restlessness) { this.restlessness = restlessness; }
+    public void setTooCloseEvents(int tooCloseEvents) { this.tooCloseEvents = tooCloseEvents; }
 
     public boolean isCameraUsed() { return cameraUsed; }
     public int getLookAwayEvents() { return lookAwayEvents; }

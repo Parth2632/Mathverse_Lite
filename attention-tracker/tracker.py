@@ -1,15 +1,17 @@
 """
 MathVerse webcam attention helper (OPTIONAL).
 
-Uses Google MediaPipe Face Landmarker to find 478 points on the face in each webcam frame,
-then estimates where the head is pointing:
+Uses Google MediaPipe Face Landmarker. For every webcam frame it gives:
+  * 478 face points (landmarks)  -> head direction, distance from screen, head movement
+  * 52 "blendshapes" (0..1)      -> eyes looking left/right/up/down, blinking, jaw open (yawn)
 
-    LOOKING  - a face is in front of the camera and pointing at the screen
-    AWAY     - a face is there but the head is turned away (left/right/up/down)
-    NO_FACE  - nobody in front of the camera
+From these we report:
+  state      LOOKING | EYES_AWAY | HEAD_TURNED | EYES_CLOSED | NO_FACE
+  tooClose   the face is very close to the screen
+  counters   blinks, yawns, drowsy events (eyes closed 1.5 s+), movement (for restlessness)
 
-The Java game asks  http://localhost:5050/status  a few times per second and counts
-"look-aways" (2+ seconds away). The game works normally if this helper is not running.
+The Java game asks  http://localhost:5050/status  a few times per second.
+The game works normally if this helper is not running.
 
 PRIVACY: each frame is analysed in memory and then thrown away.
 Nothing is recorded, saved or sent over the internet.
@@ -21,6 +23,7 @@ Press Q in the preview window to stop.
 
 import argparse
 import json
+import math
 import os
 import threading
 import time
@@ -39,17 +42,32 @@ MODEL_URL = ("https://storage.googleapis.com/mediapipe-models/face_landmarker/"
 # Face landmark numbers (from MediaPipe's face mesh map)
 NOSE_TIP, FOREHEAD, CHIN, LEFT_EDGE, RIGHT_EDGE = 1, 10, 152, 234, 454
 
-# How far the head may turn before we call it "AWAY" (as a fraction of the face size)
-YAW_LIMIT = 0.16     # left / right
-PITCH_LIMIT = 0.13   # up / down
-CALIBRATION_FRAMES = 30   # the first frames with a face set the "looking at screen" position
+# ----- thresholds (simple, explainable rules) -----
+CALIBRATION_FRAMES = 40    # first frames with a face = this child's normal "looking at the screen"
+YAW_LIMIT = 0.16           # head turned left/right (fraction of face width)
+PITCH_LIMIT = 0.13         # head turned up/down (fraction of face height)
+GAZE_SIDE_LIMIT = 0.35     # eyes looking left/right more than normal
+GAZE_UP_LIMIT = 0.35       # eyes looking up more than normal
+GAZE_DOWN_LIMIT = 0.50     # eyes looking down more than normal (a bit allowed: keyboard)
+EYES_CLOSED = 0.45         # eyeBlink blendshape (average of both eyes)
+BLINK_MAX_S = 0.4          # closed shorter than this = a blink
+DROWSY_S = 1.5             # closed longer than this = one drowsy event
+YAWN_JAW = 0.55            # jawOpen blendshape
+YAWN_S = 0.8               # mouth wide open this long = one yawn
+TOO_CLOSE_WIDTH = 0.50     # face wider than half the camera image = too close
+MOVE_SAMPLE_S = 0.5        # head movement is measured every half second
 
-status = {"state": "NO_FACE", "faceDetected": False, "yaw": 0.0, "pitch": 0.0}
+status = {
+    "state": "NO_FACE", "faceDetected": False, "tooClose": False,
+    "blinks": 0, "yawns": 0, "drowsyEvents": 0,
+    "movementSum": 0.0, "movementSamples": 0,
+    "yaw": 0.0, "pitch": 0.0, "gaze": "",
+}
 status_lock = threading.Lock()   # the web server thread and the camera loop share "status"
 
 
 class StatusHandler(BaseHTTPRequestHandler):
-    """Tiny web server: GET /status returns the latest state as JSON."""
+    """Tiny web server: GET /status returns the latest values as JSON."""
 
     def do_GET(self):
         if self.path != "/status":
@@ -68,14 +86,39 @@ class StatusHandler(BaseHTTPRequestHandler):
 
 
 def head_direction(landmarks):
-    """Returns (yaw, pitch): how far the nose is from the middle of the face, sideways and up/down."""
+    """(yaw, pitch): how far the nose is from the middle of the face, sideways and up/down."""
     nose, top, bottom = landmarks[NOSE_TIP], landmarks[FOREHEAD], landmarks[CHIN]
     left, right = landmarks[LEFT_EDGE], landmarks[RIGHT_EDGE]
     width = abs(right.x - left.x) or 1e-6
     height = abs(bottom.y - top.y) or 1e-6
     yaw = (nose.x - (left.x + right.x) / 2) / width
     pitch = (nose.y - (top.y + bottom.y) / 2) / height
-    return yaw, pitch
+    return yaw, pitch, width
+
+
+def gaze_values(blendshapes):
+    """Turns the blendshape list into a dict and works out sideways/up/down eye gaze."""
+    b = {c.category_name: c.score for c in blendshapes}
+    side = max(b["eyeLookOutLeft"], b["eyeLookInLeft"], b["eyeLookOutRight"], b["eyeLookInRight"])
+    up = (b["eyeLookUpLeft"] + b["eyeLookUpRight"]) / 2
+    down = (b["eyeLookDownLeft"] + b["eyeLookDownRight"]) / 2
+    closed = (b["eyeBlinkLeft"] + b["eyeBlinkRight"]) / 2
+    return side, up, down, closed, b["jawOpen"]
+
+
+class Baseline:
+    """Running average of the first frames: the child's normal head and eye position."""
+
+    def __init__(self):
+        self.count = 0
+        self.values = {}
+
+    def add(self, name, value):
+        old = self.values.get(name, 0.0)
+        self.values[name] = old + (value - old) / (self.count + 1)
+
+    def ready(self):
+        return self.count >= CALIBRATION_FRAMES
 
 
 def main():
@@ -92,6 +135,7 @@ def main():
     options = vision.FaceLandmarkerOptions(
         base_options=BaseOptions(model_asset_path=MODEL_PATH),
         running_mode=vision.RunningMode.VIDEO,
+        output_face_blendshapes=True,
         num_faces=1)
     landmarker = vision.FaceLandmarker.create_from_options(options)
 
@@ -107,9 +151,14 @@ def main():
         server.shutdown()
         return
 
-    base_yaw = base_pitch = 0.0
-    calibrated = 0
-    smooth_yaw = smooth_pitch = 0.0
+    base = Baseline()
+    smooth = {"yaw": 0.0, "pitch": 0.0, "side": 0.0, "up": 0.0, "down": 0.0}
+    closed_since = None        # when the eyes closed
+    drowsy_counted = False
+    jaw_since = None           # when the mouth opened wide
+    yawn_counted = False
+    last_sample_time = 0.0
+    last_nose = None
     start = time.monotonic()
 
     while True:
@@ -118,47 +167,120 @@ def main():
             time.sleep(0.05)
             continue
         frame = cv2.flip(frame, 1)  # mirror image, like a selfie camera
+        now = time.monotonic()
         rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
         image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb)
-        result = landmarker.detect_for_video(image, int((time.monotonic() - start) * 1000))
+        result = landmarker.detect_for_video(image, int((now - start) * 1000))
 
+        updates = {}
         if not result.face_landmarks:
-            state = "NO_FACE"
-            face = False
+            state, gaze_note = "NO_FACE", ""
+            closed_since = jaw_since = None
+            updates.update(faceDetected=False, tooClose=False)
         else:
-            face = True
-            yaw, pitch = head_direction(result.face_landmarks[0])
+            landmarks = result.face_landmarks[0]
+            yaw, pitch, width = head_direction(landmarks)
+            side, up, down, closed, jaw = gaze_values(result.face_blendshapes[0])
+
             # Smooth the numbers a little so the state does not flicker.
-            smooth_yaw = 0.6 * smooth_yaw + 0.4 * yaw
-            smooth_pitch = 0.6 * smooth_pitch + 0.4 * pitch
-            if calibrated < CALIBRATION_FRAMES:
-                # Assume the child looks at the screen when the game starts: learn that position.
-                base_yaw += (smooth_yaw - base_yaw) / (calibrated + 1)
-                base_pitch += (smooth_pitch - base_pitch) / (calibrated + 1)
-                calibrated += 1
-            turned = (abs(smooth_yaw - base_yaw) > YAW_LIMIT
-                      or abs(smooth_pitch - base_pitch) > PITCH_LIMIT)
-            state = "AWAY" if turned else "LOOKING"
+            for name, value in (("yaw", yaw), ("pitch", pitch), ("side", side), ("up", up), ("down", down)):
+                smooth[name] = 0.6 * smooth[name] + 0.4 * value
+            if not base.ready():
+                for name in smooth:
+                    base.add(name, smooth[name])
+                base.add("closed", closed)
+                base.count += 1
+            b = base.values
+
+            # --- eyes closed: blink, or drowsy if it lasts long ---
+            # Looking down also raises the blink score, so we compare with this child's normal value.
+            if closed > max(EYES_CLOSED, b.get("closed", 0) + 0.3):
+                if closed_since is None:
+                    closed_since, drowsy_counted = now, False
+                if not drowsy_counted and now - closed_since >= DROWSY_S:
+                    updates["drowsyEvents"] = status["drowsyEvents"] + 1
+                    drowsy_counted = True
+            else:
+                if closed_since is not None and now - closed_since <= BLINK_MAX_S:
+                    updates["blinks"] = status["blinks"] + 1
+                closed_since = None
+
+            # --- yawn: mouth wide open for a while ---
+            if jaw > YAWN_JAW:
+                if jaw_since is None:
+                    jaw_since, yawn_counted = now, False
+                if not yawn_counted and now - jaw_since >= YAWN_S:
+                    updates["yawns"] = status["yawns"] + 1
+                    yawn_counted = True
+            else:
+                jaw_since = None
+
+            # --- restlessness: how far the nose moved in the last half second ---
+            if now - last_sample_time >= MOVE_SAMPLE_S:
+                nose = landmarks[NOSE_TIP]
+                if last_nose is not None:
+                    moved = math.hypot(nose.x - last_nose[0], nose.y - last_nose[1]) / width
+                    updates["movementSum"] = round(status["movementSum"] + moved, 4)
+                    updates["movementSamples"] = status["movementSamples"] + 1
+                last_nose, last_sample_time = (nose.x, nose.y), now
+
+            # --- decide the state (most important first) ---
+            gaze_note = ""
+            eyes_closed_long = closed_since is not None and now - closed_since > BLINK_MAX_S
+            head_turned = (abs(smooth["yaw"] - b.get("yaw", 0)) > YAW_LIMIT
+                           or abs(smooth["pitch"] - b.get("pitch", 0)) > PITCH_LIMIT)
+            if smooth["side"] - b.get("side", 0) > GAZE_SIDE_LIMIT:
+                gaze_note = "sideways"
+            elif smooth["up"] - b.get("up", 0) > GAZE_UP_LIMIT:
+                gaze_note = "up"
+            elif smooth["down"] - b.get("down", 0) > GAZE_DOWN_LIMIT:
+                gaze_note = "down"
+
+            if eyes_closed_long:
+                state = "EYES_CLOSED"
+            elif head_turned:
+                state = "HEAD_TURNED"
+            elif gaze_note:
+                state = "EYES_AWAY"
+            else:
+                state = "LOOKING"
+
+            updates.update(faceDetected=True, tooClose=width > TOO_CLOSE_WIDTH,
+                           yaw=round(smooth["yaw"] - b.get("yaw", 0), 3),
+                           pitch=round(smooth["pitch"] - b.get("pitch", 0), 3))
 
         with status_lock:
+            status.update(updates)
             status["state"] = state
-            status["faceDetected"] = face
-            status["yaw"] = round(smooth_yaw - base_yaw, 3)
-            status["pitch"] = round(smooth_pitch - base_pitch, 3)
+            status["gaze"] = gaze_note
 
         if not args.no_preview:
-            colour = {"LOOKING": (60, 180, 60), "AWAY": (0, 140, 255), "NO_FACE": (60, 60, 220)}[state]
-            small = cv2.resize(frame, (400, 300))
-            cv2.rectangle(small, (0, 0), (400, 36), colour, -1)
-            cv2.putText(small, f"{state}   (press Q to stop)", (10, 25),
-                        cv2.FONT_HERSHEY_SIMPLEX, 0.65, (255, 255, 255), 2)
-            cv2.imshow("MathVerse webcam tracker", small)
+            show_preview(frame, state)
             if cv2.waitKey(1) & 0xFF in (ord("q"), ord("Q")):
                 break
 
     camera.release()
     cv2.destroyAllWindows()
     server.shutdown()
+
+
+def show_preview(frame, state):
+    """A small window with the camera image and the current values (nothing is saved)."""
+    colours = {"LOOKING": (60, 180, 60), "EYES_AWAY": (0, 165, 255), "HEAD_TURNED": (0, 120, 255),
+               "EYES_CLOSED": (200, 80, 160), "NO_FACE": (60, 60, 220)}
+    with status_lock:
+        s = dict(status)
+    restless = 0
+    if s["movementSamples"]:
+        restless = min(100, round(s["movementSum"] / s["movementSamples"] * 250))
+    small = cv2.resize(frame, (420, 315))
+    cv2.rectangle(small, (0, 0), (420, 36), colours.get(state, (90, 90, 90)), -1)
+    cv2.putText(small, state + ("  TOO CLOSE" if s["tooClose"] else ""), (10, 25),
+                cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255, 255, 255), 2)
+    info = f"blinks {s['blinks']}  yawns {s['yawns']}  drowsy {s['drowsyEvents']}  restless {restless}"
+    cv2.rectangle(small, (0, 285), (420, 315), (30, 30, 30), -1)
+    cv2.putText(small, info, (8, 305), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (255, 255, 255), 1)
+    cv2.imshow("MathVerse webcam tracker (Q to stop)", small)
 
 
 if __name__ == "__main__":

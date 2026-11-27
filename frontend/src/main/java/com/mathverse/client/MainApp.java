@@ -6,6 +6,7 @@ import com.mathverse.client.ui.LoginScreen;
 import javafx.application.Application;
 import javafx.scene.Scene;
 import javafx.scene.layout.StackPane;
+import javafx.scene.text.Font;
 import javafx.stage.Stage;
 
 /**
@@ -24,6 +25,8 @@ public class MainApp extends Application {
     @Override
     public void start(Stage stage) {
         this.stage = stage;
+        // Load the free "Bangers" comic font so the CSS can use -fx-font-family: "Bangers".
+        Font.loadFont(MainApp.class.getResourceAsStream("/fonts/Bangers-Regular.ttf"), 20);
         scene = new Scene(new StackPane(), 1120, 780);
         // Load our CSS file from src/main/resources/styles.css
         scene.getStylesheets().add(MainApp.class.getResource("/styles.css").toExternalForm());

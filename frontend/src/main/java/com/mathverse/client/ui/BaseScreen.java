@@ -15,17 +15,18 @@ import javafx.scene.layout.Pane;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.paint.Color;
-import javafx.scene.shape.Circle;
+import javafx.scene.canvas.Canvas;
+import javafx.scene.canvas.GraphicsContext;
 
-import java.util.Random;
+
 
 /**
- * Parent class of every screen: theme, optional title, a soft sky background and an "effects layer".
+ * Parent class of every screen: theme, optional title, a comic halftone background and an "effects layer".
  * Concepts: abstract class, abstract method, inheritance, overriding, constructor.
  * Each subclass overrides buildContent() to give its own content (and may override
  * isKidTheme() and onLeave()).
  *
- * Layers (back to front):  sky bubbles  ->  root (the real screen)  ->  effectsLayer (confetti, banners)
+ * Layers (back to front):  halftone dots ->  root (the real screen)  ->  effectsLayer (confetti, banners)
  */
 public abstract class BaseScreen {
 
@@ -54,7 +55,7 @@ public abstract class BaseScreen {
         StackPane stack = new StackPane();
         if (isKidTheme()) {
             stack.getStyleClass().add("kid-theme");
-            stack.getChildren().add(makeSky());
+            stack.getChildren().add(makeHalftone());
         } else {
             stack.getStyleClass().add("parent-theme");
         }
@@ -65,7 +66,7 @@ public abstract class BaseScreen {
     /** Every screen MUST provide its own content. */
     protected abstract Node buildContent();
 
-    /** Kid screens use the bright sky theme. The parent dashboard overrides this to return false. */
+    /** Kid screens use the comic theme with halftone dots. The parent dashboard overrides this to return false. */
     protected boolean isKidTheme() {
         return true;
     }
@@ -117,18 +118,21 @@ public abstract class BaseScreen {
         return row;
     }
 
-    /** A few big, soft, still bubbles. Calm on purpose: moving backgrounds distract. */
-    private Pane makeSky() {
-        Pane sky = new Pane();
-        sky.setMouseTransparent(true);
-        Random random = new Random(42); // same "seed" = the bubbles are always in the same place
-        for (int i = 0; i < 9; i++) {
-            Circle bubble = new Circle(40 + random.nextDouble() * 90, Color.WHITE);
-            bubble.setOpacity(0.25 + random.nextDouble() * 0.3);
-            bubble.setLayoutX(random.nextDouble() * 1300);
-            bubble.setLayoutY(random.nextDouble() * 850);
-            sky.getChildren().add(bubble);
+    /**
+     * Comic-book "halftone" dots, drawn once on a Canvas (much faster than thousands of Circle nodes).
+     * Still on purpose: moving backgrounds distract.
+     */
+    private Pane makeHalftone() {
+        Canvas canvas = new Canvas(1920, 1200);
+        GraphicsContext g = canvas.getGraphicsContext2D();
+        g.setFill(Color.web("#ffffff", 0.045));
+        for (int y = 0; y < 1200; y += 18) {
+            for (int x = (y / 18) % 2 * 9; x < 1920; x += 18) { // every other row is shifted
+                g.fillOval(x, y, 3, 3);
+            }
         }
-        return sky;
+        Pane holder = new Pane(canvas); // a Pane so the big canvas does not force the window size
+        holder.setMouseTransparent(true);
+        return holder;
     }
 }

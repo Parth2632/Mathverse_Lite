@@ -37,7 +37,7 @@ public class ResultScreen extends BaseScreen {
 
     private static final int BREAK_SECONDS = 10;
     private static final String[] MOVES = {"Reach up high!", "Arms out like a plane!", "Hands on shoulders - roll them!"};
-    private static final Color FIGURE_COLOUR = Color.web("#2563eb");
+    private static final Color FIGURE_COLOUR = Color.web("#ef4444");
 
     private final QuizSession session;
     private final SaveResult result; // null if saving failed

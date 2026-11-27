@@ -1,5 +1,6 @@
 package com.mathverse.client;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import java.net.URI;
@@ -10,12 +11,16 @@ import java.time.Duration;
 
 /**
  * Reads the optional webcam helper (attention-tracker/tracker.py, which uses Google MediaPipe).
- * The helper analyses the camera on this computer and answers http://localhost:5050/status with
- * {"state":"LOOKING"}, {"state":"AWAY"} or {"state":"NO_FACE"}. No video ever reaches Java.
+ * The helper answers http://localhost:5050/status with JSON such as
+ * {"state":"LOOKING","tooClose":false,"blinks":12,"yawns":0,"drowsyEvents":0,"movementSum":3.2,"movementSamples":40}
+ * States: LOOKING, EYES_AWAY, HEAD_TURNED, EYES_CLOSED, NO_FACE. No video ever reaches Java.
  *
- * A background thread asks for the state every 0.4 s. If the student looks away (or leaves)
- * for 2 seconds or more, that counts as ONE look-away event.
- * If the helper is not running, everything simply stays "OFF" and the game works as normal.
+ * A background thread asks every 0.4 s and keeps simple per-round numbers:
+ *   - look-aways: eyes away / head turned / no face for 2+ seconds = 1 event
+ *   - too-close warnings: face too close to the screen for 3+ seconds = 1 event
+ *   - % of time looking at the screen
+ *   - blinks, yawns, drowsy events, restlessness (head movement) since the round started
+ * If the helper is not running, the state stays "OFF" and the game works as normal.
  *
  * Concepts: threads, volatile fields (safe to read from another thread), HTTP + JSON, exception handling.
  */
@@ -23,25 +28,37 @@ public class WebcamTracker {
 
     private static final String STATUS_URL = "http://localhost:5050/status";
     private static final long LOOK_AWAY_MS = 2000;
+    private static final long TOO_CLOSE_MS = 3000;
     private static final long POLL_MS = 400;
 
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofMillis(300)).build();
     private final ObjectMapper mapper = new ObjectMapper();
 
-    // volatile = written by the tracker thread, read by the JavaFX thread; always see the newest value
+    // volatile = written by the tracker thread, read by the JavaFX thread; always the newest value
     private volatile boolean running = false;
     private volatile boolean everConnected = false;
     private volatile String state = "OFF";
+    private volatile boolean tooClose = false;
     private volatile int lookAwayEvents = 0;
+    private volatile int tooCloseEvents = 0;
+    private volatile int pollsWithFace = 0;
+    private volatile int pollsLooking = 0;
+    private volatile JsonNode latest = null;   // the newest JSON from the helper
 
-    private long awaySince = 0;          // only used by the tracker thread
-    private boolean countedThisAway = false;
+    // Counter values when the round started (the helper's counters keep growing).
+    private JsonNode atStart = null;
+
+    // Only used by the tracker thread
+    private long awaySince = 0;
+    private boolean awayCounted = false;
+    private long closeSince = 0;
+    private boolean closeCounted = false;
 
     public void start() {
         running = true;
         Thread thread = new Thread(() -> {
             while (running) {
-                updateState(fetchState());
+                update(fetch());
                 try {
                     Thread.sleep(POLL_MS);
                 } catch (InterruptedException e) {
@@ -57,7 +74,7 @@ public class WebcamTracker {
         running = false;
     }
 
-    private String fetchState() {
+    private JsonNode fetch() {
         try {
             HttpRequest request = HttpRequest.newBuilder(URI.create(STATUS_URL))
                     .timeout(Duration.ofMillis(500))
@@ -65,31 +82,93 @@ public class WebcamTracker {
                     .build();
             HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());
             everConnected = true;
-            return mapper.readTree(response.body()).path("state").asText("OFF");
+            return mapper.readTree(response.body());
         } catch (Exception e) {
-            return "OFF"; // helper not running: that is fine
+            return null; // helper not running: that is fine
         }
     }
 
-    private void updateState(String newState) {
-        state = newState;
-        boolean away = newState.equals("AWAY") || newState.equals("NO_FACE");
+    private void update(JsonNode json) {
+        if (json == null) {
+            state = "OFF";
+            return;
+        }
+        if (atStart == null) {
+            atStart = json; // first answer of this round = starting point for the counters
+        }
+        latest = json;
+        state = json.path("state").asText("OFF");
+        tooClose = json.path("tooClose").asBoolean(false);
         long now = System.currentTimeMillis();
+
+        // Look-away: not looking at the screen for 2 seconds or more
+        boolean away = state.equals("EYES_AWAY") || state.equals("HEAD_TURNED") || state.equals("NO_FACE");
         if (away) {
             if (awaySince == 0) {
                 awaySince = now;
-                countedThisAway = false;
+                awayCounted = false;
             }
-            if (!countedThisAway && now - awaySince >= LOOK_AWAY_MS) {
+            if (!awayCounted && now - awaySince >= LOOK_AWAY_MS) {
                 lookAwayEvents++;
-                countedThisAway = true;
+                awayCounted = true;
             }
         } else {
             awaySince = 0;
         }
+
+        // Too close to the screen for 3 seconds or more
+        if (tooClose) {
+            if (closeSince == 0) {
+                closeSince = now;
+                closeCounted = false;
+            }
+            if (!closeCounted && now - closeSince >= TOO_CLOSE_MS) {
+                tooCloseEvents++;
+                closeCounted = true;
+            }
+        } else {
+            closeSince = 0;
+        }
+
+        // Share of time looking at the screen (only while a face is visible)
+        if (!state.equals("NO_FACE")) {
+            pollsWithFace++;
+            if (state.equals("LOOKING")) {
+                pollsLooking++;
+            }
+        }
+    }
+
+    /** How much a helper counter grew since the round started. */
+    private double sinceStart(String field) {
+        JsonNode now = latest;
+        JsonNode start = atStart;
+        if (now == null || start == null) {
+            return 0;
+        }
+        return now.path(field).asDouble(0) - start.path(field).asDouble(0);
     }
 
     public boolean isEverConnected() { return everConnected; }
     public String getState() { return state; }
+    public boolean isTooClose() { return tooClose; }
     public int getLookAwayEvents() { return lookAwayEvents; }
+    public int getTooCloseEvents() { return tooCloseEvents; }
+    public int getBlinks() { return (int) sinceStart("blinks"); }
+    public int getYawns() { return (int) sinceStart("yawns"); }
+    public int getDrowsyEvents() { return (int) sinceStart("drowsyEvents"); }
+
+    /** Percent of the time the child was looking at the screen (100 if no data). */
+    public double getLookingPercent() {
+        return pollsWithFace == 0 ? 100 : pollsLooking * 100.0 / pollsWithFace;
+    }
+
+    /** Head movement 0-100: average movement per half second (as a part of face width) x 250. */
+    public int getRestlessness() {
+        double samples = sinceStart("movementSamples");
+        if (samples <= 0) {
+            return 0;
+        }
+        return (int) Math.min(100, Math.round(sinceStart("movementSum") / samples * 250));
+    }
 }

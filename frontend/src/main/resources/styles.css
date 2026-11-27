@@ -1,6 +1,9 @@
 /*
- * Look and feel of MathVerse Lite. JavaFX supports CSS like web pages (property names start with -fx-).
- * Kid screens use a bright "sky" theme; the parent dashboard uses a clean grey-white theme.
+ * Look and feel of MathVerse Lite: a dark comic-book style.
+ * JavaFX supports CSS like web pages (property names start with -fx-).
+ * "Bangers" is a free comic font (SIL Open Font License) loaded in MainApp from /fonts. It is used for WORDS only:
+ * its "7" looks like a "1", so anything with numbers (questions, scores, XP) uses the clear Impact font.
+ * Both the kid screens and the parent dashboard are dark; kid screens also get halftone dots.
  */
 
 .root {
@@ -8,150 +11,203 @@
     -fx-font-size: 16px;
 }
 
-/* ================= KID THEME (bright sky) ================= */
+/* ================= SHARED DARK THEME ================= */
 
-.kid-theme {
-    -fx-background-color: linear-gradient(to bottom, #bfdbfe 0%, #e0f2fe 40%, #f8fafc 100%);
+.kid-theme, .parent-theme {
+    -fx-background-color:
+        radial-gradient(center 85% 15%, radius 55%, rgba(229, 50, 45, 0.28), transparent),
+        radial-gradient(center 10% 95%, radius 45%, rgba(124, 58, 237, 0.18), transparent),
+        linear-gradient(to bottom right, #120c12, #1a0d13 60%, #100a10);
 }
-.kid-theme .label { -fx-text-fill: #1e3a8a; }
-.kid-theme .title { -fx-text-fill: #1d4ed8; -fx-font-size: 36px; -fx-font-weight: bold; }
-.kid-theme .logo {
-    -fx-font-size: 76px;
-    -fx-font-weight: bold;
-    -fx-text-fill: linear-gradient(to right, #2563eb, #7c3aed, #db2777);
-}
-.kid-theme .subtitle { -fx-text-fill: #475569; -fx-font-size: 21px; }
-.kid-theme .small-text { -fx-text-fill: #64748b; -fx-font-size: 14px; }
-.kid-theme .big-number { -fx-text-fill: #2563eb; -fx-font-size: 40px; -fx-font-weight: bold; }
-.kid-theme .section-title { -fx-text-fill: #1e293b; -fx-font-size: 21px; -fx-font-weight: bold; }
-.kid-theme .error-text { -fx-text-fill: #dc2626; -fx-font-size: 17px; }
+.kid-theme .label, .parent-theme .label { -fx-text-fill: #f3f0f5; }
 
-.kid-theme .card {
-    -fx-background-color: white;
-    -fx-background-radius: 24;
-    -fx-border-color: #dbeafe;
-    -fx-border-width: 2;
-    -fx-border-radius: 24;
-    -fx-padding: 22;
-    -fx-effect: dropshadow(gaussian, rgba(30, 64, 175, 0.12), 18, 0, 0, 4);
+/* comic headings */
+.title {
+    -fx-font-family: "Bangers";
+    -fx-font-size: 46px;
+    -fx-text-fill: #ffffff;
+    -fx-effect: dropshadow(one-pass-box, #e5322d, 0, 0, 3, 3);
 }
-
-/* ----- quiz HUD ----- */
-.kid-theme .hud-label { -fx-font-size: 20px; -fx-font-weight: bold; }
-.kid-theme .xp-label { -fx-text-fill: #b45309; }
-.kid-theme .streak-label { -fx-text-fill: #ea580c; }
-.kid-theme .message { -fx-text-fill: #1e3a8a; -fx-font-size: 19px; }
-.kid-theme .camera-on { -fx-text-fill: #16a34a; -fx-font-size: 15px; -fx-font-weight: bold; }
-.kid-theme .camera-away { -fx-text-fill: #ea580c; -fx-font-size: 15px; -fx-font-weight: bold; }
-.kid-theme .camera-off { -fx-text-fill: #94a3b8; -fx-font-size: 15px; }
-
-/* ----- question card ----- */
-.kid-theme .question-card {
-    -fx-background-color: white;
-    -fx-background-radius: 28;
-    -fx-border-color: #93c5fd;
-    -fx-border-width: 3;
-    -fx-border-radius: 28;
-    -fx-padding: 26 30 32 30;
-    -fx-effect: dropshadow(gaussian, rgba(30, 64, 175, 0.18), 22, 0, 0, 6);
+.kid-theme .title, .parent-theme .title { -fx-text-fill: #ffffff; }
+.logo-white, .logo-red {
+    -fx-font-family: "Bangers";
+    -fx-font-size: 96px;
+    -fx-effect: dropshadow(one-pass-box, black, 0, 0, 5, 5);
 }
-.kid-theme .question-card .label { -fx-text-fill: #0f172a; }
-.kid-theme .question-card .question-text { -fx-font-size: 40px; -fx-font-weight: bold; }
-.kid-theme .question-card .topic-chip {
-    -fx-text-fill: white;
-    -fx-background-color: #2563eb;
+.kid-theme .logo-white { -fx-text-fill: #ffffff; }
+.kid-theme .logo-red { -fx-text-fill: #e5322d; }
+.kid-theme .tag-chip {
+    -fx-text-fill: #ff6b63;
+    -fx-background-color: rgba(229, 50, 45, 0.12);
+    -fx-border-color: rgba(229, 50, 45, 0.45);
+    -fx-border-radius: 20;
     -fx-background-radius: 20;
-    -fx-padding: 4 16;
+    -fx-padding: 5 16;
     -fx-font-size: 14px;
     -fx-font-weight: bold;
 }
+.kid-theme .subtitle, .parent-theme .subtitle { -fx-text-fill: #c9bfcc; -fx-font-size: 20px; }
+.kid-theme .small-text, .parent-theme .small-text { -fx-text-fill: #9a8f9e; -fx-font-size: 14px; }
+.kid-theme .big-number, .parent-theme .big-number {
+    -fx-font-family: "Impact", "Arial Black";
+    -fx-font-size: 42px;
+    -fx-text-fill: #ef4444;
+}
+.kid-theme .section-title, .parent-theme .section-title {
+    -fx-font-family: "Bangers";
+    -fx-font-size: 26px;
+    -fx-text-fill: #ffffff;
+}
+.kid-theme .error-text { -fx-text-fill: #ff6b63; -fx-font-size: 17px; }
+.kid-theme .insight, .parent-theme .insight { -fx-font-size: 15px; -fx-text-fill: #e8e2ea; }
 
-/* ----- answer buttons ----- */
+.kid-theme .card, .parent-theme .card {
+    -fx-background-color: #1b1420;
+    -fx-background-radius: 16;
+    -fx-border-color: #3a2a36;
+    -fx-border-width: 2;
+    -fx-border-radius: 16;
+    -fx-padding: 20;
+    -fx-effect: dropshadow(one-pass-box, rgba(0, 0, 0, 0.6), 0, 0, 6, 6);
+}
+
+/* ----- quiz HUD ----- */
+.kid-theme .hud-label { -fx-font-family: "Impact", "Arial Black"; -fx-font-size: 22px; }
+.kid-theme .xp-label { -fx-text-fill: #facc15; }
+.kid-theme .streak-label { -fx-text-fill: #fb923c; }
+.kid-theme .message { -fx-text-fill: #f3f0f5; -fx-font-size: 18px; }
+.kid-theme .camera-on { -fx-text-fill: #4ade80; -fx-font-size: 15px; -fx-font-weight: bold; }
+.kid-theme .camera-away { -fx-text-fill: #fb923c; -fx-font-size: 15px; -fx-font-weight: bold; }
+.kid-theme .camera-off { -fx-text-fill: #7a6e7d; -fx-font-size: 15px; }
+
+/* ----- question card = a white comic speech bubble ----- */
+.kid-theme .question-card {
+    -fx-background-color: white;
+    -fx-background-radius: 26;
+    -fx-border-color: black;
+    -fx-border-width: 4;
+    -fx-border-radius: 26;
+    -fx-padding: 22 30 28 30;
+    -fx-effect: dropshadow(one-pass-box, #e5322d, 0, 0, 8, 8);
+}
+.kid-theme .question-card .label { -fx-text-fill: #111111; }
+.kid-theme .question-card .question-text {
+    -fx-font-family: "Impact", "Arial Black";
+    -fx-font-size: 46px;
+}
+.kid-theme .question-card .topic-chip {
+    -fx-text-fill: white;
+    -fx-background-color: #e5322d;
+    -fx-background-radius: 6;
+    -fx-padding: 3 14;
+    -fx-font-family: "Bangers";
+    -fx-font-size: 18px;
+}
+
+/* ----- answer buttons: dark panels with a coloured comic edge ----- */
 .option {
     -fx-font-size: 26px;
     -fx-font-weight: bold;
-    -fx-text-fill: #0f172a;
-    -fx-background-radius: 20;
-    -fx-pref-height: 86px;
+    -fx-text-fill: #ffffff;
+    -fx-background-color: #221a24;
+    -fx-background-radius: 14;
+    -fx-border-width: 3;
+    -fx-border-radius: 14;
+    -fx-pref-height: 84px;
     -fx-alignment: center-left;
-    -fx-padding: 0 28;
+    -fx-padding: 0 26;
     -fx-cursor: hand;
-    -fx-effect: dropshadow(gaussian, rgba(15, 23, 42, 0.18), 10, 0, 0, 4);
+    -fx-effect: dropshadow(one-pass-box, black, 0, 0, 5, 5);
 }
-.option-0 { -fx-background-color: #fde047; }
-.option-1 { -fx-background-color: #86efac; }
-.option-2 { -fx-background-color: #93c5fd; }
-.option-3 { -fx-background-color: #f9a8d4; }
+.option:hover { -fx-background-color: #2e2331; }
+.option-0 { -fx-border-color: #ef4444; }
+.option-1 { -fx-border-color: #3b82f6; }
+.option-2 { -fx-border-color: #facc15; }
+.option-3 { -fx-border-color: #22c55e; }
 .option:disabled { -fx-opacity: 1; }
-.option.correct { -fx-background-color: #16a34a; -fx-text-fill: white; }
-.option.wrong { -fx-background-color: #dc2626; -fx-text-fill: white; }
-.option.faded { -fx-opacity: 0.25; }
+.option.correct { -fx-background-color: #16a34a; -fx-border-color: #bbf7d0; }
+.option.wrong { -fx-background-color: #b91c1c; -fx-border-color: #fecaca; }
+.option.faded { -fx-opacity: 0.2; }
 
 /* ----- buttons ----- */
 .big-button {
-    -fx-font-size: 22px;
-    -fx-font-weight: bold;
+    -fx-font-family: "Bangers";
+    -fx-font-size: 26px;
     -fx-text-fill: white;
-    -fx-background-color: linear-gradient(to bottom, #3b82f6, #2563eb);
-    -fx-background-radius: 30;
-    -fx-padding: 12 40;
+    -fx-background-color: #e5322d;
+    -fx-background-radius: 10;
+    -fx-padding: 8 36;
     -fx-cursor: hand;
+    -fx-effect: dropshadow(one-pass-box, black, 0, 0, 4, 4);
 }
-.big-button:hover { -fx-background-color: linear-gradient(to bottom, #60a5fa, #3b82f6); }
+.big-button:hover { -fx-background-color: #ff4a3d; }
 
 .play-button {
-    -fx-font-size: 34px;
-    -fx-text-fill: #1e293b;
-    -fx-padding: 16 80;
-    -fx-background-color: linear-gradient(to bottom, #fde047, #f59e0b);
+    -fx-font-size: 52px;
+    -fx-padding: 6 80;
+    -fx-border-color: black;
+    -fx-border-width: 3;
+    -fx-border-radius: 10;
+    -fx-effect: dropshadow(one-pass-box, #facc15, 0, 0, 7, 7);
 }
-.play-button:hover { -fx-background-color: linear-gradient(to bottom, #fef08a, #fbbf24); }
 
 .ghost-button {
     -fx-font-size: 16px;
-    -fx-text-fill: #3730a3;
-    -fx-background-color: #e0e7ff;
-    -fx-background-radius: 20;
-    -fx-padding: 8 20;
+    -fx-font-weight: bold;
+    -fx-text-fill: #f3f0f5;
+    -fx-background-color: transparent;
+    -fx-border-color: #4a3a46;
+    -fx-border-width: 2;
+    -fx-border-radius: 10;
+    -fx-background-radius: 10;
+    -fx-padding: 7 20;
     -fx-cursor: hand;
 }
-.ghost-button:hover { -fx-background-color: #c7d2fe; }
+.ghost-button:hover { -fx-background-color: #2a1f2c; }
 
 .role-button {
-    -fx-font-size: 18px;
-    -fx-font-weight: bold;
-    -fx-text-fill: #3730a3;
-    -fx-background-color: #e0e7ff;
-    -fx-background-radius: 20;
-    -fx-padding: 10 26;
+    -fx-font-family: "Bangers";
+    -fx-font-size: 22px;
+    -fx-text-fill: #f3f0f5;
+    -fx-background-color: #1b1420;
+    -fx-border-color: #4a3a46;
+    -fx-border-width: 2;
+    -fx-border-radius: 10;
+    -fx-background-radius: 10;
+    -fx-padding: 6 24;
     -fx-cursor: hand;
 }
-.role-button:selected { -fx-background-color: #2563eb; -fx-text-fill: white; }
+.role-button:selected { -fx-background-color: #e5322d; -fx-border-color: black; }
 
 .power-up {
-    -fx-font-size: 18px;
-    -fx-font-weight: bold;
-    -fx-text-fill: #1e293b;
-    -fx-background-color: #fbbf24;
-    -fx-background-radius: 18;
-    -fx-padding: 8 20;
+    -fx-font-family: "Impact", "Arial Black";
+    -fx-font-size: 22px;
+    -fx-text-fill: #111111;
+    -fx-background-color: #facc15;
+    -fx-background-radius: 10;
+    -fx-padding: 4 18;
     -fx-cursor: hand;
+    -fx-effect: dropshadow(one-pass-box, black, 0, 0, 3, 3);
 }
-.power-up:hover { -fx-background-color: #fcd34d; }
+.power-up:hover { -fx-background-color: #fde047; }
 
 .text-field, .password-field {
-    -fx-font-size: 20px;
-    -fx-background-radius: 14;
-    -fx-border-color: #bfdbfe;
-    -fx-border-radius: 14;
+    -fx-font-size: 19px;
+    -fx-text-fill: #f3f0f5;
+    -fx-prompt-text-fill: #7a6e7d;
+    -fx-background-color: #120d14;
+    -fx-background-radius: 10;
+    -fx-border-color: #3a2a36;
+    -fx-border-radius: 10;
     -fx-border-width: 2;
     -fx-padding: 10 16;
 }
+.text-field:focused, .password-field:focused { -fx-border-color: #e5322d; }
 
 /* ----- progress bars ----- */
 .timer-bar, .xp-bar { -fx-pref-height: 18px; }
-.timer-bar > .track, .xp-bar > .track {
-    -fx-background-color: #e2e8f0;
+.timer-bar > .track, .xp-bar > .track, .meter > .track {
+    -fx-background-color: #2d2230;
     -fx-background-radius: 9;
 }
 .timer-bar > .bar, .xp-bar > .bar, .meter > .bar {
@@ -162,69 +218,80 @@
 .timer-ok > .bar { -fx-background-color: #22c55e; }
 .timer-warn > .bar { -fx-background-color: #f59e0b; }
 .timer-danger > .bar { -fx-background-color: #ef4444; }
-.xp-bar > .bar { -fx-background-color: linear-gradient(to right, #facc15, #f472b6); }
+.xp-bar > .bar { -fx-background-color: linear-gradient(to right, #e5322d, #fb923c); }
 
 .meter { -fx-pref-height: 16px; }
-.meter > .track { -fx-background-color: #e5e7eb; -fx-background-radius: 9; }
 .level-strong > .bar { -fx-background-color: #22c55e; }
 .level-developing > .bar { -fx-background-color: #f59e0b; }
 .level-support > .bar { -fx-background-color: #ef4444; }
-.level-none > .bar { -fx-background-color: #cbd5e1; }
+.level-none > .bar { -fx-background-color: #4a3a46; }
 
 /* ----- badges ----- */
 .badge-tile {
-    -fx-background-color: white;
-    -fx-background-radius: 18;
-    -fx-border-color: #dbeafe;
+    -fx-background-color: #1b1420;
+    -fx-background-radius: 14;
+    -fx-border-color: #3a2a36;
     -fx-border-width: 2;
-    -fx-border-radius: 18;
+    -fx-border-radius: 14;
     -fx-padding: 10;
     -fx-pref-width: 150;
     -fx-pref-height: 138;
 }
-.badge-locked { -fx-opacity: 0.45; }
+.badge-locked { -fx-opacity: 0.4; }
 .badge-chip {
-    -fx-background-color: #fef9c3;
-    -fx-background-radius: 16;
-    -fx-padding: 8 14;
+    -fx-background-color: rgba(250, 204, 21, 0.15);
+    -fx-border-color: #facc15;
+    -fx-border-radius: 10;
+    -fx-background-radius: 10;
+    -fx-padding: 6 14;
 }
-.kid-theme .badge-title { -fx-font-size: 15px; -fx-font-weight: bold; -fx-text-fill: #1e293b; }
+.kid-theme .badge-title { -fx-font-family: "Bangers"; -fx-font-size: 19px; -fx-text-fill: #ffffff; }
 
-/* ----- effects layer ----- */
+/* ----- effects layer: comic "POW!" banners and floating XP ----- */
 .kid-theme .banner, .parent-theme .banner {
-    -fx-font-size: 54px;
-    -fx-font-weight: bold;
-    -fx-text-fill: #7c3aed;
-    -fx-background-color: white;
-    -fx-background-radius: 40;
-    -fx-padding: 10 40;
-    -fx-effect: dropshadow(gaussian, rgba(124, 58, 237, 0.45), 24, 0.2, 0, 4);
+    -fx-font-family: "Bangers";
+    -fx-font-size: 64px;
+    -fx-text-fill: white;
+    -fx-background-color: #e5322d;
+    -fx-border-color: black;
+    -fx-border-width: 5;
+    -fx-padding: 4 34;
+    -fx-effect: dropshadow(one-pass-box, #facc15, 0, 0, 8, 8);
 }
 .kid-theme .float-text {
-    -fx-font-size: 26px;
-    -fx-font-weight: bold;
-    -fx-text-fill: #16a34a;
-    -fx-effect: dropshadow(gaussian, white, 6, 0.8, 0, 0);
+    -fx-font-family: "Impact", "Arial Black";
+    -fx-font-size: 34px;
+    -fx-text-fill: #facc15;
+    -fx-effect: dropshadow(one-pass-box, black, 0, 0, 3, 3);
 }
 
-/* ================= PARENT THEME (light grey) ================= */
+/* ================= DASHBOARD: charts, table, scroll bars ================= */
 
-.parent-theme { -fx-background-color: #f4f6fb; }
-.parent-theme .label { -fx-text-fill: #1f2937; }
-.parent-theme .title { -fx-text-fill: #3730a3; -fx-font-size: 32px; -fx-font-weight: bold; }
-.parent-theme .subtitle { -fx-text-fill: #4b5563; -fx-font-size: 18px; }
-.parent-theme .small-text { -fx-text-fill: #6b7280; -fx-font-size: 13px; }
-.parent-theme .section-title { -fx-font-size: 19px; -fx-font-weight: bold; }
-.parent-theme .big-number { -fx-text-fill: #4f46e5; -fx-font-size: 34px; -fx-font-weight: bold; }
-.parent-theme .insight { -fx-font-size: 15px; }
-.parent-theme .card {
-    -fx-background-color: white;
-    -fx-background-radius: 16;
-    -fx-padding: 18;
-    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.08), 14, 0, 0, 3);
-}
-.parent-theme .big-button { -fx-background-color: #4f46e5; -fx-font-size: 17px; -fx-padding: 9 30; }
-.parent-theme .big-button:hover { -fx-background-color: #6366f1; }
 .parent-theme .scroll-pane, .parent-theme .scroll-pane > .viewport { -fx-background-color: transparent; }
+.scroll-bar { -fx-background-color: #160f18; }
+.scroll-bar .thumb { -fx-background-color: #3a2a36; -fx-background-radius: 6; }
+.scroll-bar .increment-button, .scroll-bar .decrement-button { -fx-background-color: transparent; }
 
+.chart-plot-background { -fx-background-color: #160f18; }
+.chart-vertical-grid-lines, .chart-horizontal-grid-lines { -fx-stroke: #2d2230; }
+.axis { -fx-tick-label-fill: #c9bfcc; }
+.chart-legend { -fx-background-color: #160f18; }
 .chart-series-line { -fx-stroke-width: 3px; }
+.default-color0.chart-series-line { -fx-stroke: #ef4444; }
+.default-color0.chart-line-symbol { -fx-background-color: #ef4444, #1b1420; }
+.default-color1.chart-series-line { -fx-stroke: #facc15; }
+.default-color1.chart-line-symbol { -fx-background-color: #facc15, #1b1420; }
+
+.table-view {
+    -fx-background-color: #160f18;
+    -fx-control-inner-background: #1b1420;
+    -fx-control-inner-background-alt: #201824;
+    -fx-table-cell-border-color: #2d2230;
+    -fx-text-background-color: #f3f0f5;
+    -fx-selection-bar: #e5322d;
+    -fx-border-color: #3a2a36;
+}
+.table-view .column-header, .table-view .column-header-background, .table-view .filler {
+    -fx-background-color: #241a28;
+}
+.parent-theme .table-view .column-header .label { -fx-text-fill: #f3f0f5; -fx-font-weight: bold; }

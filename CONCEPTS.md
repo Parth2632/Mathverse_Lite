@@ -45,7 +45,7 @@ Paths are shortened: `backend/.../` = `backend/src/main/java/com/mathverse/`, `f
 | Concept | File | What to say |
 |---|---|---|
 | **Layered architecture** | `controller → service → repository → entity` | e.g. `SessionController.save()` → `SessionService.saveSession()` → `AttentionService` + `ProgressService` → repositories. |
-| **Dependency injection (constructor)** | `SessionService` (4 dependencies), all controllers, `DataSeeder` | Spring passes the beans into the constructor; fields are `final`. |
+| **Dependency injection (constructor)** | `SessionService` (5 dependencies), all controllers, `DataSeeder` | Spring passes the beans into the constructor; fields are `final`. |
 | **Single responsibility** | `AttentionService` (attention maths), `ProgressService` (XP/badges), `SessionService` (coordinates) | Each service does one job. |
 | **ORM / JPA** | `User`, `SessionResult` | `@Entity`, `@Id`, `@GeneratedValue`, `@Enumerated`. |
 | **@ElementCollection** | `User.badges` | A collection stored in its own table (`user_badges`). |
@@ -88,6 +88,19 @@ Paths are shortened: `backend/.../` = `backend/src/main/java/com/mathverse/`, `f
 | **volatile + polling thread** | `WebcamTracker` | `start()`, `updateState()` | The background thread writes the state; the JavaFX thread reads it safely. |
 | **Shared method in the parent class** | `BaseScreen.makeMasteryRow()` | | Used by both `HomeScreen` and `DashboardScreen` (code reuse through inheritance). |
 | **Drawing with shapes** | `ResultScreen.makeStickFigure()` | `Circle`, `Line`, `Group` | Stretch-break figure built from simple shapes. |
+
+## Newest: theme, demo data, webcam signals
+
+| Concept | File | Method / place | What to say |
+|---|---|---|---|
+| **Conditional bean** | `DataSeeder` | `@ConditionalOnProperty(name = "mathverse.demo-data", havingValue = "true")` | Spring only creates the seeder when the setting is on; the database starts empty by default. |
+| **External configuration** | `application.properties` | `mathverse.demo-data=false` | Behaviour changes without changing code. |
+| **Database constraint** | `User.username` | `@Column(unique = true, nullable = false)` | The database itself refuses duplicates (a second safety net after the service check). |
+| **Wrapper types for "missing" values** | `AttentionProfile` | `Integer screenAttention` etc. | `null` = no webcam data, which an `int` can't express. |
+| **Canvas drawing** | `BaseScreen.makeHalftone()` | `GraphicsContext.fillOval()` | Thousands of dots drawn once onto one node, which is fast. |
+| **Loading resources** | `MainApp.start()` | `Font.loadFont(getResourceAsStream("/fonts/Bangers-Regular.ttf"))` | Files inside the jar are read from the classpath. |
+| **Delta of running counters** | `WebcamTracker.sinceStart()` | | Per-round value = counter now − counter at the start of the round. |
+| **State machine with timers** | `tracker.py` main loop | `closed_since`, `jaw_since` | A blink, drowsy event or yawn is decided by how long a state lasts. |
 
 ## Rule-based logic (not machine learning)
 

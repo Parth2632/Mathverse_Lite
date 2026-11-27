@@ -151,17 +151,49 @@ BKT is a *probabilistic model*. In research its four parameters are usually fitt
 ### 32. What is MediaPipe and how is it used?
 MediaPipe is Google's library for on-device machine-learning vision models. We use its **Face Landmarker**, a pre-trained neural network that finds 478 points on a face in each webcam frame. We did not train it; we only use its output. It runs in Python, because MediaPipe has no Java desktop version, as a small helper program (`attention-tracker/tracker.py`).
 
-### 33. How do you decide "looking" vs "away"?
-We compare the nose tip with the middle of the face. **Yaw** (left/right) is `(nose.x − middle of the cheeks) / face width`; **pitch** (up/down) uses the forehead and chin the same way. The first 30 frames set the child's normal "looking at the screen" position (calibration). If the head turns more than 0.16 of the face width sideways or 0.13 of the face height up/down, the state is AWAY. With no face at all it is NO_FACE. The values are smoothed so the state doesn't flicker.
+### 33. Which webcam signals do you measure, and how?
+The Face Landmarker gives 478 face points and 52 **blendshapes** (0–1 scores for facial movements). All rules are in `tracker.py`, checked in this order:
+- **EYES_CLOSED:** `eyeBlink` (average of both eyes) above 0.45 *and* 0.3 above the child's normal value. Under 0.4 s it counts as a **blink**; over 1.5 s it counts as a **drowsy event**.
+- **HEAD_TURNED:** the nose tip compared with the middle of the face. Yaw = `(nose.x − middle) / face width` more than 0.16, or pitch (with forehead and chin) more than 0.13.
+- **EYES_AWAY:** the head faces the screen but the eye-look blendshapes (`eyeLookOut/In`, `eyeLookUp`, `eyeLookDown`) are clearly above normal. This is real eye-gaze direction.
+- **NO_FACE:** nobody in front of the camera.
+- **Yawn:** `jawOpen` above 0.55 for 0.8 s.
+- **Restlessness:** every 0.5 s, how far the nose moved (as a share of face width), averaged and scaled to 0–100.
+- **Too close:** the face is wider than half the image.
+
+The first 40 frames set **this child's normal values** (calibration), because resting eye and head values differ between people. Values are smoothed so the state doesn't flicker.
 
 ### 34. How does the Java game get data from Python?
-Inter-process communication over HTTP. The Python helper runs a tiny web server on `localhost:5050` that returns `{"state":"LOOKING"}`. `WebcamTracker.java` asks for it every 0.4 s on a daemon thread and stores the answer in `volatile` fields, which the JavaFX thread reads twice a second through a `Timeline`. An AWAY/NO_FACE period of 2+ s counts as one look-away; the game shows "Eyes on the question!" and the count goes into the focus score.
+Inter-process communication over HTTP. The Python helper runs a tiny web server on `localhost:5050` that returns JSON with the state and running counters (blinks, yawns, drowsy events, movement). `WebcamTracker.java` asks every 0.4 s on a daemon thread and keeps `volatile` fields. It also remembers the counters at the start of the round, so the round's values are "now minus start". The JavaFX thread reads them twice a second through a `Timeline` and nudges the child:
+- "Eyes on the question!" after a 2+ s look-away;
+- "Sleepy? Quick stretch!" after a drowsy event;
+- "sit back a little" after being too close for 3 s.
+
+At the end of the round the values go to the server, which uses them in the focus score and in three extra profile scores: **Eyes on screen**, **Alertness** and **Calmness**.
 
 ### 35. What about privacy, and what if there is no webcam?
-Frames are processed in memory and immediately discarded: nothing is recorded, saved or sent, and the helper only listens on `127.0.0.1`. The parent sees a number (look-aways), never images. If the helper isn't running or there is no camera, `WebcamTracker` simply reports "OFF", `cameraUsed` is false, the dashboard shows "-" and the focus score ignores the camera. The tracker is entirely optional.
+Frames are processed in memory and immediately discarded: nothing is recorded, saved or sent, and the helper only listens on `127.0.0.1`. The parent sees numbers, never images. If the helper isn't running or there is no camera, `WebcamTracker` reports "OFF", `cameraUsed` is false, the dashboard shows "-", and the focus score ignores the camera. The tracker is entirely optional.
 
-### 36. Is webcam head-pose real eye tracking?
-No. It estimates **head direction**, not eye gaze. A child can look away with their eyes without turning their head, and lighting or glasses can affect detection. It is a reasonable, low-cost proxy that adds one more signal. That is another reason we never present the results as a diagnosis.
+### 36. How accurate is the webcam tracking?
+It is a **proxy**. MediaPipe's blendshapes estimate eye direction from the eye-region shape, which is not a calibrated eye tracker: it can't say exactly *where* on the screen the child looks. Lighting, glasses and camera position affect it, and looking down at the keyboard is partly allowed on purpose. Restlessness also counts normal movement. That's why the thresholds are relative to each child's own calibration, and why the results are shown as patterns, never a diagnosis.
+
+### 37. Which dataset does the project use?
+**None.** Nothing in MathVerse is trained on a dataset:
+- **Questions** are generated by code (random numbers per topic and level), not taken from a question bank.
+- **BKT** uses four fixed, textbook-style parameters (P(init) 0.2, P(learn) 0.1, P(slip) 0.1, P(guess) 0.25). Only the Bayesian update formula runs. In research these values are usually fitted from many students' answers (e.g. public datasets like ASSISTments); we chose not to, to keep the project explainable.
+- **The attention rules** (focus score, profile, insights) are hand-written thresholds.
+- **MediaPipe's face model** *was* trained, but by Google on their own data. We download and use the ready-made model file without training it.
+
+The only data in the project is what the students create while playing, stored in the H2 database.
+
+### 38. How are usernames kept unique, and why does it matter?
+Parents link to a child by typing the child's username, so two accounts with the same name would make the link ambiguous. Uniqueness is enforced in three places:
+1. **The database:** `@Column(unique = true, nullable = false)` on `User.username`.
+2. **The service:** `AuthService.register()` checks `findByUsername()` first and gives a friendly "That username is already taken." (400).
+3. **Normalisation:** usernames are trimmed and stored in lower case, so `Alex`, `alex ` and `ALEX` are the same account, at both sign-up and login.
+
+### 39. How is a student connected to the parent dashboard?
+When a parent signs up, the server looks up the child's username, checks that it is a STUDENT, and stores the child's id in the parent's `linkedStudentId` column. When the parent logs in, `DashboardScreen` calls `GET /api/students/{linkedStudentId}/dashboard`. Limitations: one child per parent, and anyone who knows a child's username could link to it. A real app would use an invite code or the child's approval, plus proper authentication on every request.
 
 ### Bonus: Is the login secure? Can the XP be cheated?
 Passwords are plain text only for simplicity (a comment says so); a real app would hash them with BCrypt and use Spring Security with tokens. XP is calculated on the client, so the server checks it is between 0 and 100 per question. A real app would calculate the XP on the server from the individual answers.

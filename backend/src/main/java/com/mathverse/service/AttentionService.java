@@ -39,6 +39,18 @@ public class AttentionService {
         if (accuracyDrop > 0) {
             score -= accuracyDrop / 4;
         }
+        if (r.isCameraUsed()) {
+            // Extra webcam signals (only when the MediaPipe helper was running)
+            score -= r.getDrowsyEvents() * 5;
+            score -= r.getYawns() * 3;
+            score -= r.getTooCloseEvents() * 2;
+            if (r.getRestlessness() > 50) {
+                score -= (r.getRestlessness() - 50) / 5.0;
+            }
+            if (r.getLookingPercent() < 85) {
+                score -= (85 - r.getLookingPercent()) / 3;
+            }
+        }
         return clamp(score);
     }
 
@@ -54,9 +66,21 @@ public class AttentionService {
         double accuracyDrop = 0;
         double slowAndTimeouts = 0;
         double idleAndSwitches = 0;
+        int cameraRounds = 0;
+        double looking = 0;
+        double tiredness = 0;
+        double restless = 0;
+        double tooClose = 0;
 
         for (int i = 0; i < count; i++) {
             SessionResult r = sessions.get(i);
+            if (r.isCameraUsed()) {
+                cameraRounds++;
+                looking += r.getLookingPercent();
+                tiredness += r.getDrowsyEvents() * 15 + r.getYawns() * 10;
+                restless += r.getRestlessness();
+                tooClose += r.getTooCloseEvents();
+            }
             focus += r.getFocusScore();
             impulsiveRate += (double) r.getImpulsiveAnswers() / Math.max(1, r.getTotal());
             variability += r.getResponseVariability();
@@ -71,7 +95,14 @@ public class AttentionService {
         int impulse = clamp(100 - (impulsiveRate / count) * 250);
         int consistency = clamp(100 - Math.max(0, variability / count - 35) * 1.2);
         int engagement = clamp(100 - (idleAndSwitches / count) * 12);
-        return new AttentionProfile(focusScore, sustained, impulse, consistency, engagement);
+        AttentionProfile profile = new AttentionProfile(focusScore, sustained, impulse, consistency, engagement);
+
+        // Webcam part of the profile, only if some recent rounds used the camera
+        if (cameraRounds > 0) {
+            profile.setWebcam(clamp(looking / cameraRounds), clamp(100 - tiredness / cameraRounds),
+                    clamp(100 - restless / cameraRounds), tooClose / cameraRounds);
+        }
+        return profile;
     }
 
     /** Plain-language observations for the parent, based on fixed thresholds. */
@@ -93,6 +124,20 @@ public class AttentionService {
         }
         if (profile.getSustainedAttention() < 60) {
             insights.add("Accuracy tends to drop later in a round. Shorter practice sessions may work better.");
+        }
+        if (profile.getScreenAttention() != null) {
+            if (profile.getScreenAttention() < 70) {
+                insights.add("Webcam: eyes were often away from the screen. A tidy desk with fewer distractions may help.");
+            }
+            if (profile.getAlertness() < 60) {
+                insights.add("Webcam: signs of tiredness (eyes closing, yawning). Try practising when rested.");
+            }
+            if (profile.getCalmness() < 60) {
+                insights.add("Webcam: lots of movement while playing. A short movement break before practice can help.");
+            }
+            if (profile.getTooCloseAverage() >= 1) {
+                insights.add("Webcam: often sat very close to the screen. Remind them to sit back an arm's length.");
+            }
         }
 
         // Trend: compare the 2 newest rounds with the 2 before them.

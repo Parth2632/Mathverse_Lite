@@ -50,19 +50,22 @@ cd frontend
 
 (On macOS/Linux use `./mvnw`. With Maven installed, `mvn spring-boot:run` and `mvn javafx:run` also work.)
 
-## Demo login
+## Accounts
 
-| Username | Password | Role    | What you see                                              |
-|----------|----------|---------|-----------------------------------------------------------|
-| `alex`   | `1234`   | Student | Home screen (rank, XP, badges) → game → results + break   |
-| `parent` | `1234`   | Parent  | Dashboard: attention profile, chart, insights, all rounds |
+The database starts **empty**. On the login screen click *"New here? Create an account"*:
 
-On first start the database is seeded with alex (560 XP, 3 badges, 6 past rounds showing improving focus, practice history for the skill map) and the parent.
-**New accounts:** on the login screen click *"New here? Create an account"*. Students sign up with a username and password; parents also enter their child's username to link the accounts (so create the child's account first).
+1. **Create the student first:** choose a username (3–20 letters, numbers, `-` or `_`) and a password (4+ characters).
+2. **Then the parent:** choose a username and password, and type the **child's username** to link the two accounts.
+
+**Usernames are unique.** The database has a unique constraint on the column, sign-up checks for duplicates, and names are stored in lower case, so `Alex` and `alex` are the same account. This matters because parents link to a child by username.
+A student plays and sees their own rank, badges and skill map. A parent sees the linked child's dashboard (one child per parent).
+
+**Optional demo data:** set `mathverse.demo-data=true` in `backend/src/main/resources/application.properties` and delete `backend/data`. The next start then creates `alex / 1234` (student, with 6 example rounds) and `parent / 1234`.
 **To reset everything**, stop the backend and delete the `backend/data` folder.
 
 ## The game
 
+- **Dark comic-book style:** a dark background with a red glow and halftone dots, "Bangers" comic lettering for headings (a free font, SIL Open Font License, in `frontend/src/main/resources/fonts`), a white speech-bubble question card, and tilted "POW"-style banners. Numbers use the clear Impact font, because Bangers' "7" looks like a "1".
 - **10 multiple-choice questions** per round across 7 grade 6–7 topics: integers, fractions, decimals, percentages, BODMAS, simple equations, HCF/LCM. Each topic has 3 difficulty levels.
 - The wrong options are **common mistakes** (e.g. adding both the tops and the bottoms of fractions, or working BODMAS left to right).
 - **3 lives** (hearts) and a **30-second timer bar** per question that turns green → orange → red.
@@ -108,13 +111,24 @@ While the child plays, the game measures **behaviour signals** inspired by clini
 | Time-outs | The 30 s timer ran out |
 | Speed variability | Standard deviation ÷ average of response times (big swings = attention coming and going) |
 | Accuracy drop | Accuracy in the first half vs the second half of the round |
-| Look-aways (optional webcam) | MediaPipe finds the face; if the head turns away or the face is missing for 2+ s, that's one look-away |
+| Look-aways (webcam) | Eyes looking away, head turned, or no face for 2+ s = one look-away |
+| Eyes on screen (webcam) | % of the time the state was LOOKING |
+| Drowsiness and yawns (webcam) | Eyes closed 1.5+ s = drowsy event; mouth wide open 0.8+ s = yawn; blinks per minute |
+| Restlessness (webcam) | How far the head moves every half second (fidgeting), 0–100 |
+| Too close (webcam) | Face wider than half the camera image for 3+ s |
 
 The server combines these signals into a **focus score (0–100)** and a 5-part **attention profile**: focus, sustained attention, impulse control, consistency and engagement. It also writes plain-language insights for the parent.
 
 > **MathVerse does not diagnose ADHD.** No app can. It shows patterns a parent can watch over time and discuss with a doctor or teacher.
 
-**How the webcam helper works:** `attention-tracker/tracker.py` reads the webcam with OpenCV and runs Google **MediaPipe Face Landmarker**, which finds 478 points on the face. From the nose tip and the edges of the face it estimates where the head is pointing (left/right and up/down). The first frames set the "looking at the screen" position. It then serves `{"state": "LOOKING" | "AWAY" | "NO_FACE"}` at `http://localhost:5050/status`. The Java class `WebcamTracker` asks for that state on a background thread every 0.4 s.
+**How the webcam helper works:** `attention-tracker/tracker.py` reads the webcam with OpenCV and runs Google **MediaPipe Face Landmarker**. For each frame this gives 478 face points and 52 "blendshapes" (0–1 scores such as `eyeLookOutLeft`, `eyeBlinkRight`, `jawOpen`).
+- **Head direction:** the nose tip compared with the middle of the face → HEAD_TURNED.
+- **Eye gaze:** the eye-look blendshapes → EYES_AWAY, even when the head faces the screen.
+- **Blinks, drowsiness, yawns:** the eye-blink and jaw-open blendshapes, timed.
+- **Restlessness:** how far the nose moves every half second.
+- **Too close:** the face width compared with the image width.
+
+The first 40 frames set **this child's normal position** (calibration), because resting eye values differ from person to person. The helper serves everything at `http://localhost:5050/status`, and the Java class `WebcamTracker` reads it every 0.4 s on a background thread.
 **Privacy:** frames are analysed in memory and thrown away. No video or image is ever saved or sent anywhere, and the parent only sees a count of look-aways.
 
 ## REST endpoints

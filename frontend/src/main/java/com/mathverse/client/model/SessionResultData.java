@@ -32,9 +32,44 @@ public class SessionResultData {
     private boolean cameraUsed;
     private int lookAwayEvents;
     private List<AnswerRecordData> answers = new ArrayList<>();
+    private int tooCloseEvents;
+    private double lookingPercent;
+    private double blinkRate;
+    private int yawns;
+    private int drowsyEvents;
+    private int restlessness;
 
     public SessionResultData() {
     }
+
+    // Webcam columns show "-" when the tracker was not running during that round.
+    @JsonIgnore
+    public String getLookingText() {
+        return cameraUsed ? Math.round(lookingPercent) + "%" : "-";
+    }
+
+    @JsonIgnore
+    public String getRestlessText() {
+        return cameraUsed ? String.valueOf(restlessness) : "-";
+    }
+
+    @JsonIgnore
+    public String getTiredText() {
+        return cameraUsed ? (drowsyEvents + yawns) + "" : "-";
+    }
+
+    public int getTooCloseEvents() { return tooCloseEvents; }
+    public double getLookingPercent() { return lookingPercent; }
+    public double getBlinkRate() { return blinkRate; }
+    public int getYawns() { return yawns; }
+    public int getDrowsyEvents() { return drowsyEvents; }
+    public int getRestlessness() { return restlessness; }
+    public void setTooCloseEvents(int tooCloseEvents) { this.tooCloseEvents = tooCloseEvents; }
+    public void setLookingPercent(double lookingPercent) { this.lookingPercent = lookingPercent; }
+    public void setBlinkRate(double blinkRate) { this.blinkRate = blinkRate; }
+    public void setYawns(int yawns) { this.yawns = yawns; }
+    public void setDrowsyEvents(int drowsyEvents) { this.drowsyEvents = drowsyEvents; }
+    public void setRestlessness(int restlessness) { this.restlessness = restlessness; }
 
     // "-" when the webcam tracker was not running during that round.
     @JsonIgnore

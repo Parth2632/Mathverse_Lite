@@ -110,6 +110,7 @@ public final class Effects {
     public static void banner(Pane layer, String text) {
         Label label = new Label(text);
         label.getStyleClass().add("banner");
+        label.setRotate(-4); // tilted, like a comic-book "POW!"
         // Keep the label centred, even before we know its size.
         label.layoutXProperty().bind(layer.widthProperty().subtract(label.widthProperty()).divide(2));
         label.layoutYProperty().bind(layer.heightProperty().multiply(0.38));
@@ -158,8 +159,8 @@ public final class Effects {
             star.getPoints().add(r * Math.cos(angle));
             star.getPoints().add(r * Math.sin(angle));
         }
-        star.setFill(filled ? Color.web("#facc15") : Color.web("#e2e8f0"));
-        star.setStroke(filled ? Color.web("#f59e0b") : Color.web("#cbd5e1"));
+        star.setFill(filled ? Color.web("#facc15") : Color.web("#2d2230"));
+        star.setStroke(filled ? Color.web("#f59e0b") : Color.web("#4a3a46"));
         star.setStrokeWidth(1.5);
         return star;
     }
@@ -169,7 +170,7 @@ public final class Effects {
         SVGPath path = new SVGPath();
         path.setContent("M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09"
                 + "C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z");
-        path.setFill(full ? Color.web("#f43f5e") : Color.web("#cbd5e1"));
+        path.setFill(full ? Color.web("#f43f5e") : Color.web("#4a3a46"));
         path.setScaleX(1.4);
         path.setScaleY(1.4);
         return new Group(path);

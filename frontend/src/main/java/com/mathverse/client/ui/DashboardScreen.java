@@ -74,6 +74,7 @@ public class DashboardScreen extends BaseScreen {
         profileGrid = new GridPane();
         profileGrid.setHgap(14);
         profileGrid.setVgap(10);
+        profileGrid.setVgap(6);
         VBox profileCard = new VBox(10, makeLabel("Attention profile (last 5 rounds)", "section-title"), profileGrid);
         profileCard.getStyleClass().add("card");
         profileCard.setPrefWidth(560);
@@ -115,6 +116,9 @@ public class DashboardScreen extends BaseScreen {
         addColumn("Idle", "idleEvents");
         addColumn("Window switches", "focusLostEvents");
         addColumn("Look-aways", "lookAwayText");
+        addColumn("Eyes on screen", "lookingText");
+        addColumn("Tired signs", "tiredText");
+        addColumn("Restless", "restlessText");
         addColumn("Impulsive", "impulsiveAnswers");
         addColumn("Slow", "slowAnswers");
         addColumn("Time-outs", "timeouts");
@@ -227,6 +231,15 @@ public class DashboardScreen extends BaseScreen {
             addProfileRow(2, "Impulse control", "Avoids fast, careless answers", p.getImpulseControl());
             addProfileRow(3, "Consistency", "Steady answer speed (less 'zoning out')", p.getConsistency());
             addProfileRow(4, "Engagement", "Stays in the game, no idling or switching", p.getEngagement());
+            if (p.getScreenAttention() != null) {
+                // Webcam rows (only when the MediaPipe helper was used in recent rounds)
+                addProfileRow(5, "Eyes on screen", "Webcam: share of time looking at the game", p.getScreenAttention());
+                addProfileRow(6, "Alertness", "Webcam: few drowsy moments or yawns", p.getAlertness());
+                addProfileRow(7, "Calmness", "Webcam: little fidgeting / head movement", p.getCalmness());
+            } else {
+                profileGrid.add(makeLabel("Webcam rows appear here when the webcam tracker is used.", "small-text"),
+                        0, 5, 3, 1);
+            }
         }
 
         insightsBox.getChildren().clear();

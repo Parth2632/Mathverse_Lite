@@ -30,8 +30,10 @@ public class User {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    // @Column(unique = true) = two users cannot have the same username.
-    @Column(unique = true)
+    // @Column(unique = true) = the DATABASE refuses two users with the same username.
+    // Usernames are stored in lower case, so "Alex" and "alex" count as the same name.
+    // This matters because parents link to a child by username.
+    @Column(unique = true, nullable = false)
     private String username;
 
     // NOTE: plain text only to keep the project simple.

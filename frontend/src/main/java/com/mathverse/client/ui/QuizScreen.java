@@ -82,6 +82,8 @@ public class QuizScreen extends BaseScreen {
     private final WebcamTracker webcam = new WebcamTracker();
     private Timeline webcamCheck;
     private int lookAwaysSeen = 0;
+    private int drowsySeen = 0;
+    private int tooCloseSeen = 0;
     private Label cameraLabel;
 
     public QuizScreen(MainApp app) {
@@ -213,17 +215,28 @@ public class QuizScreen extends BaseScreen {
 
     private void checkWebcam() {
         String state = webcam.getState();
-        cameraLabel.getStyleClass().removeAll("camera-on", "camera-away", "camera-off");
-        if (state.equals("LOOKING")) {
-            cameraLabel.setText("● Camera: focused");
-            cameraLabel.getStyleClass().add("camera-on");
-        } else if (state.equals("AWAY") || state.equals("NO_FACE")) {
-            cameraLabel.setText("● Camera: look here!");
-            cameraLabel.getStyleClass().add("camera-away");
+        String text;
+        String style = "camera-away";
+        if (state.equals("OFF") || state.equals("NO_CAMERA")) {
+            text = "Camera: off";
+            style = "camera-off";
+        } else if (webcam.isTooClose()) {
+            text = "● Too close - sit back";
+        } else if (state.equals("LOOKING")) {
+            text = "● Focused";
+            style = "camera-on";
+        } else if (state.equals("EYES_AWAY")) {
+            text = "● Eyes wandering";
+        } else if (state.equals("HEAD_TURNED")) {
+            text = "● Head turned";
+        } else if (state.equals("EYES_CLOSED")) {
+            text = "● Eyes closed";
         } else {
-            cameraLabel.setText("Camera: off");
-            cameraLabel.getStyleClass().add("camera-off");
+            text = "● No face - come back!";
         }
+        cameraLabel.setText(text);
+        cameraLabel.getStyleClass().removeAll("camera-on", "camera-away", "camera-off");
+        cameraLabel.getStyleClass().add(style);
 
         // A new look-away (2+ seconds) while a question is open: count it and nudge gently.
         int total = webcam.getLookAwayEvents();
@@ -234,6 +247,18 @@ public class QuizScreen extends BaseScreen {
                 Effects.banner(effectsLayer, "Eyes on the question!");
                 SoundPlayer.nudge();
             }
+        }
+        // Eyes closed for a long time: suggest a quick stretch.
+        int drowsy = webcam.getDrowsyEvents();
+        if (drowsy > drowsySeen) {
+            drowsySeen = drowsy;
+            Effects.banner(effectsLayer, "Sleepy? Quick stretch!");
+            SoundPlayer.nudge();
+        }
+        int tooClose = webcam.getTooCloseEvents();
+        if (tooClose > tooCloseSeen) {
+            tooCloseSeen = tooClose;
+            showMessage("You're very close to the screen - sit back a little to protect your eyes.");
         }
     }
 
@@ -425,7 +450,10 @@ public class QuizScreen extends BaseScreen {
 
     private void finishRound() {
         stopTimers();
-        session.setCameraUsed(webcam.isEverConnected());
+        if (webcam.isEverConnected()) {
+            session.setWebcamResults(webcam.getTooCloseEvents(), webcam.getLookingPercent(), webcam.getBlinks(),
+                    webcam.getYawns(), webcam.getDrowsyEvents(), webcam.getRestlessness());
+        }
         questionLabel.setText("Saving your score...");
         SessionResultData result = session.toResult(app.getCurrentUser().getId());
 

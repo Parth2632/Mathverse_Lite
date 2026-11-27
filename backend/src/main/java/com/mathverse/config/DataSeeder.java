@@ -9,17 +9,20 @@ import com.mathverse.repository.UserRepository;
 import com.mathverse.service.AttentionService;
 import com.mathverse.service.BktService;
 import org.springframework.boot.CommandLineRunner;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
 
 /**
- * Puts demo data into the database the first time the app starts: a student with 6 past rounds
+ * OPTIONAL: puts demo data into an EMPTY database (only when mathverse.demo-data=true): a student with 6 past rounds
  * (attention slowly improving, so the parent chart shows a trend) and a parent linked to them.
  * Concepts: interface implementation (CommandLineRunner), constructor dependency injection.
  */
 // @Component = Spring creates one object of this class and manages it (a "bean").
 @Component
+// @ConditionalOnProperty = only create this bean if mathverse.demo-data=true in application.properties.
+@ConditionalOnProperty(name = "mathverse.demo-data", havingValue = "true")
 public class DataSeeder implements CommandLineRunner {
 
     private final UserRepository userRepository;

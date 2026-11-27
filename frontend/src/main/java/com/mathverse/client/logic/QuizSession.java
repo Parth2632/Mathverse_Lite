@@ -48,6 +48,15 @@ public class QuizSession {
     private int slowAnswers = 0;
     private int lookAwayEvents = 0;
     private boolean cameraUsed = false;
+    private final long startedAt = System.currentTimeMillis();
+
+    // Webcam results for the whole round (filled in at the end by setWebcamResults)
+    private int tooCloseEvents = 0;
+    private double lookingPercent = 0;
+    private double blinkRate = 0;   // blinks per minute
+    private int yawns = 0;
+    private int drowsyEvents = 0;
+    private int restlessness = 0;   // 0-100
 
     public Attempt recordAnswer(String topic, boolean correct, long responseTimeMs) {
         return record(topic, correct, responseTimeMs, false);
@@ -151,8 +160,17 @@ public class QuizSession {
         lookAwayEvents++;
     }
 
-    public void setCameraUsed(boolean cameraUsed) {
-        this.cameraUsed = cameraUsed;
+    /** Called at the end of the round with what the webcam helper measured. */
+    public void setWebcamResults(int tooCloseEvents, double lookingPercent, int blinks, int yawns,
+                                 int drowsyEvents, int restlessness) {
+        this.cameraUsed = true;
+        this.tooCloseEvents = tooCloseEvents;
+        this.lookingPercent = lookingPercent;
+        double minutes = Math.max(0.5, (System.currentTimeMillis() - startedAt) / 60000.0);
+        this.blinkRate = blinks / minutes;
+        this.yawns = yawns;
+        this.drowsyEvents = drowsyEvents;
+        this.restlessness = restlessness;
     }
 
     // ----- results -----
@@ -267,6 +285,12 @@ public class QuizSession {
         result.setTimeouts(getTimeoutCount());
         result.setCameraUsed(cameraUsed);
         result.setLookAwayEvents(lookAwayEvents);
+        result.setTooCloseEvents(tooCloseEvents);
+        result.setLookingPercent(lookingPercent);
+        result.setBlinkRate(blinkRate);
+        result.setYawns(yawns);
+        result.setDrowsyEvents(drowsyEvents);
+        result.setRestlessness(restlessness);
         for (Attempt a : attempts) {
             result.getAnswers().add(new AnswerRecordData(a.getTopic(), a.isCorrect())); // for BKT
         }
