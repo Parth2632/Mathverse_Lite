@@ -33,26 +33,56 @@ class AttentionAndSummaryTest {
     }
 
     @Test
-    void perfectFocusedRoundScores100() {
-        assertEquals(100, attention.calculateFocusScore(perfectRound()));
+    void aFlawlessShortRoundCannotProve100() {
+        // parts: on task 100, consistency 94 (variability 30), careful 100, stamina 100 -> measured 98.3
+        // evidence: (10 x 98.3 + 4 x 70) / 14 = 90
+        SessionResult r = perfectRound();
+        assertEquals(90, attention.calculateFocusScore(r));
+        assertEquals(94, r.getFocusConsistency());
+        assertEquals("Medium", r.getFocusConfidence());
+    }
+
+    @Test
+    void moreEvidenceMovesTheScoreCloserToWhatWasMeasured() {
+        SessionResult shortRound = perfectRound();
+        shortRound.setTotal(4);
+        shortRound.setScore(4);
+        SessionResult longRound = perfectRound();
+        longRound.setTotal(15);
+        longRound.setScore(15);
+        int shortScore = attention.calculateFocusScore(shortRound);
+        int longScore = attention.calculateFocusScore(longRound);
+        assertTrue(longScore > shortScore, shortScore + " should be below " + longScore);
+        assertEquals("Low", attentionConfidenceOf(3));
+    }
+
+    private String attentionConfidenceOf(int answers) {
+        SessionResult r = perfectRound();
+        r.setTotal(answers);
+        attention.calculateFocusScore(r);
+        return r.getFocusConfidence();
     }
 
     @Test
     void warningSignsLowerTheFocusScore() {
         SessionResult r = perfectRound();
-        r.setIdleEvents(2);        // -12
-        r.setImpulsiveAnswers(1);  // -6
-        assertEquals(82, attention.calculateFocusScore(r));
+        r.setIdleEvents(2);        // on task: 100 - 2/10 = 80
+        r.setImpulsiveAnswers(1);  // careful: 100 - 0.1 x 300 = 70
+        assertEquals(81, attention.calculateFocusScore(r));
+        assertEquals(80, r.getFocusOnTask());
+        assertEquals(70, r.getFocusCareful());
     }
 
     @Test
     void webcamValuesOnlyCountWhenTheCameraWasUsed() {
         SessionResult r = perfectRound();
-        r.setDrowsyEvents(2);      // would be -10
-        assertEquals(100, attention.calculateFocusScore(r), "camera not used: ignore webcam values");
+        r.setDrowsyEvents(2);
+        assertEquals(90, attention.calculateFocusScore(r), "camera not used: ignore webcam values");
+        assertEquals(null, r.getFocusAlertness());
         r.setCameraUsed(true);
-        r.setLookingPercent(100);
-        assertEquals(90, attention.calculateFocusScore(r));
+        r.setLookingPercent(100);  // alertness: 100 - 2 x 15 = 70
+        assertEquals(88, attention.calculateFocusScore(r));
+        assertEquals(70, r.getFocusAlertness());
     }
 
     @Test

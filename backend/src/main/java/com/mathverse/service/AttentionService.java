@@ -23,35 +23,84 @@ public class AttentionService {
 
     private static final int ROUNDS_IN_PROFILE = 5; // the profile uses the 5 most recent rounds
 
-    /** Focus score for one round: start at 100 and take points off for each warning sign. */
+    // ----- focus score settings -----
+    /** What we assume before there is any evidence: a typical, average focus level. */
+    public static final double PRIOR_SCORE = 70;
+    /** How much that assumption counts, measured in "answers". */
+    public static final int PRIOR_WEIGHT = 4;
+    /** A part we cannot measure yet (e.g. too few answers) counts as this neutral value. */
+    private static final int UNKNOWN = 70;
+
+    /**
+     * Focus score for one round, built from FIVE measured parts (each 0-100), not "100 minus problems":
+     *   on task      (30%) webcam: % of time looking at the screen; no webcam: idle / window switches / time-outs per question
+     *   consistency  (25%) how steady the answer speed is (coefficient of variation; ~25% is normal for people)
+     *   careful      (20%) few impulsive (fast + wrong) and very slow answers per question
+     *   stamina      (15%) accuracy does not drop in the second half of the round
+     *   alertness    (10%) webcam only: drowsy moments, yawns, sitting too close, fidgeting
+     * The weighted average is then pulled towards 70 depending on how much evidence there is
+     * (score = (answers x measured + 4 x 70) / (answers + 4)). So a short round can never "prove" 100:
+     * 10 flawless answers give about 90, and only long, consistent practice gets close to the top.
+     * This method also stores the five parts and a confidence label in the result, so the score is explainable.
+     */
     public int calculateFocusScore(SessionResult r) {
-        double score = 100;
-        score -= r.getIdleEvents() * 6;
-        score -= r.getFocusLostEvents() * 6;
-        score -= r.getImpulsiveAnswers() * 6;
-        score -= r.getTimeouts() * 5;
-        score -= r.getSlowAnswers() * 4;
-        score -= r.getLookAwayEvents() * 4;   // 0 when the webcam tracker is not used
-        if (r.getResponseVariability() > 50) {
-            score -= (r.getResponseVariability() - 50) / 2;
+        int answers = Math.max(1, r.getTotal());
+        boolean camera = r.isCameraUsed();
+
+        // 1. On task
+        int onTask;
+        if (camera) {
+            onTask = clamp(r.getLookingPercent() - r.getLookAwayEvents() * 3);
+        } else {
+            double interruptions = r.getIdleEvents() + r.getFocusLostEvents() + r.getTimeouts();
+            onTask = clamp(100 - interruptions * 100.0 / answers);
         }
-        double accuracyDrop = r.getEarlyAccuracy() - r.getLateAccuracy();
-        if (accuracyDrop > 0) {
-            score -= accuracyDrop / 4;
+        // 2. Consistency (needs at least 3 timed answers, otherwise it is unknown)
+        int consistency = r.getResponseVariability() <= 0 ? UNKNOWN
+                : clamp(100 - Math.max(0, r.getResponseVariability() - 25) * 1.2);
+        // 3. Careful answers
+        double impulsiveRate = (double) r.getImpulsiveAnswers() / answers;
+        double slowRate = (double) r.getSlowAnswers() / answers;
+        int careful = clamp(100 - impulsiveRate * 300 - slowRate * 150);
+        // 4. Stamina (needs at least 4 answers to compare the two halves)
+        int stamina = answers < 4 ? UNKNOWN : clamp(100 - Math.max(0, r.getEarlyAccuracy() - r.getLateAccuracy()));
+        // 5. Alertness (webcam only)
+        Integer alertness = null;
+        if (camera) {
+            alertness = clamp(100 - r.getDrowsyEvents() * 15 - r.getYawns() * 8 - r.getTooCloseEvents() * 4
+                    - Math.max(0, r.getRestlessness() - 50) / 2.0);
         }
-        if (r.isCameraUsed()) {
-            // Extra webcam signals (only when the MediaPipe helper was running)
-            score -= r.getDrowsyEvents() * 5;
-            score -= r.getYawns() * 3;
-            score -= r.getTooCloseEvents() * 2;
-            if (r.getRestlessness() > 50) {
-                score -= (r.getRestlessness() - 50) / 5.0;
-            }
-            if (r.getLookingPercent() < 85) {
-                score -= (85 - r.getLookingPercent()) / 3;
-            }
+
+        // Weighted average of the parts we have
+        double sum = onTask * 0.30 + consistency * 0.25 + careful * 0.20 + stamina * 0.15;
+        double weights = 0.90;
+        if (alertness != null) {
+            sum += alertness * 0.10;
+            weights += 0.10;
         }
+        double measured = sum / weights;
+
+        // Evidence: with few answers, trust the measurement less and stay closer to the typical value.
+        double score = (answers * measured + PRIOR_WEIGHT * PRIOR_SCORE) / (answers + PRIOR_WEIGHT);
+
+        r.setFocusOnTask(onTask);
+        r.setFocusConsistency(consistency);
+        r.setFocusCareful(careful);
+        r.setFocusStamina(stamina);
+        r.setFocusAlertness(alertness);
+        r.setFocusConfidence(confidence(answers, camera));
         return clamp(score);
+    }
+
+    /** How much the score can be trusted: more answers and the webcam = more evidence. */
+    private String confidence(int answers, boolean camera) {
+        if (answers < 5) {
+            return "Low";
+        }
+        if (camera && answers >= 10) {
+            return "High";
+        }
+        return "Medium";
     }
 
     /** Averages the recent rounds into 5 scores. Sessions must be newest first. Returns null if empty. */

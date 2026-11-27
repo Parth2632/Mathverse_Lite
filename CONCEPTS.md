@@ -138,3 +138,13 @@ Paths are shortened: `backend/.../` = `backend/src/main/java/com/mathverse/`, `f
 | **Unit tests** | `backend/src/test/...`, `frontend/src/test/...` | `@Test`, `assertEquals`, `assertThrows` | Run with `mvnw test`. |
 | **Integration test** | `AuthServiceTest` | `@SpringBootTest` + in-memory H2 | Real services and database working together. |
 | **Method reference** | `QuizSessionTest` | `assertThrows(..., s::useHint)` | A short way to pass a method as a lambda. |
+
+## Focus score and breathing break
+
+| Concept | File | Method / place | What to say |
+|---|---|---|---|
+| **Weighted average** | `AttentionService.calculateFocusScore()` | five parts × weights / total weight | A score built from measured parts; weights are re-balanced when the webcam part is missing. |
+| **Shrinkage towards a prior** | same method | `(n × measured + 4 × 70) / (n + 4)` | Small samples can't prove extreme scores. |
+| **Method that also fills in an object** | same method | `r.setFocusOnTask(...)` etc. | Stores the breakdown and confidence for explaining the score. |
+| **Timeline with several KeyFrames** | `ResultScreen.buildBreakCard()` | in 4 s → hold 7 s → out 8 s | Animates the buddy's size between the KeyFrames. |
+| **Loading a file outside the jar** | `ResultScreen.makeBuddyImage()` | `new File("custom-images", ...)`, `toURI()` | Personal pictures that are not in the public repo. |

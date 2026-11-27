@@ -80,7 +80,8 @@ A student plays and sees their own rank, badges and skill map. A parent sees the
 - **Power-ups:** one 50-50 (removes two wrong answers) and two Hints per round.
 - **Effects:** confetti, floating "+XP", shake on a wrong answer, "LEVEL UP!" banners and simple sound effects (can be muted on the home screen).
 - **Keys 1–4 / A–D** answer too.
-- After each round there's a **10-second stretch break** with an animated picture of two stretching characters (`frontend/src/main/resources/images/stretch-buddies.png`, background removed). Put an animated `stretch.gif` in the same folder and the game plays that instead.
+- After each round there's a **19-second "4-7-8" breathing break**: breathe in for 4 s, hold for 7 s, breathe out for 8 s, with the steps and a countdown on screen. A breathing buddy grows a little while you breathe in and shrinks while you breathe out.
+  - **The buddy picture:** the game first looks for a personal picture in `frontend/custom-images/` (`breathe-buddy.gif`, then `breathe-buddy.png`). That folder is **not uploaded to GitHub**, so it can hold characters you are allowed to use privately but not publish. Without it, the game uses the stretching picture in `src/main/resources/images/`.
 - A **skill map** on the home screen shows how well each topic is known (see BKT below).
 
 ## Topic mastery: Bayesian Knowledge Tracing (BKT)
@@ -204,3 +205,20 @@ That runs 28 tests: 19 backend and 9 frontend. The backend tests use a temporary
 | `AuthServiceTest` | Passwords are hashed; wrong passwords are rejected; usernames are unique ignoring case; parent linking; old plain-text passwords are upgraded; settings default to camera OFF and are validated |
 | `AttentionAndSummaryTest` | Focus score rules; webcam values only count when the camera was used; overall score; BKT explains dips (hard topic vs lost focus) |
 | `QuizSessionTest` (frontend) | Level up/down, lives, round length, XP with streak and speed bonus, impulsive and slow answers, power-ups throwing the checked exception, answers sent in order |
+
+## How the focus score is calculated (and why it is never a "free" 100)
+
+The focus score for a round is a weighted average of **five measured parts** (each 0–100), not "100 minus problems":
+
+| Part | Weight | Measured from |
+|---|---|---|
+| On task | 30% | Webcam: % of time looking at the screen. Without webcam: idle moments, window switches and time-outs per question |
+| Steady speed | 25% | How much answer times vary (coefficient of variation; about 25% is normal for people) |
+| Careful answers | 20% | Impulsive (fast and wrong) and very slow answers per question |
+| Stamina | 15% | Whether accuracy drops in the second half of the round |
+| Alertness | 10% | Webcam only: drowsy moments, yawns, sitting too close, fidgeting |
+
+**Evidence adjustment:** `score = (answers × measured + 4 × 70) / (answers + 4)`. With few answers we can't be sure, so the score stays near a typical value of 70. A flawless 10-question round gives about **90**, and a flawless 15-question round about 93. The round's result shows the five parts and a **confidence** label:
+- **Low:** fewer than 5 answers;
+- **Medium:** no webcam, or fewer than 10 answers;
+- **High:** webcam used and 10 or more answers.

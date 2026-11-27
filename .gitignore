@@ -15,3 +15,6 @@ __pycache__/
 .classpath
 .project
 .settings/
+
+# Personal pictures used only on this computer (not uploaded)
+frontend/custom-images/

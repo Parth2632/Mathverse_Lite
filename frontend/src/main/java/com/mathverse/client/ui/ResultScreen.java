@@ -6,9 +6,8 @@ import com.mathverse.client.model.SaveResult;
 import com.mathverse.client.model.UserInfo;
 import javafx.animation.Animation;
 import javafx.animation.KeyFrame;
-import javafx.animation.ParallelTransition;
+import javafx.animation.KeyValue;
 import javafx.animation.PauseTransition;
-import javafx.animation.RotateTransition;
 import javafx.animation.ScaleTransition;
 import javafx.animation.SequentialTransition;
 import javafx.animation.Timeline;
@@ -21,28 +20,32 @@ import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.shape.Polygon;
 import javafx.util.Duration;
 
-import java.net.URL;
+import java.io.File;
 
 /**
  * Shown after each round: stars, XP, rank progress, focus power, new badges,
- * and a 10-second stretch break with an animated picture (short active breaks help children refocus).
+ * and a 19-second 4-7-8 breathing break with a buddy that grows and shrinks with the breath.
  * Concepts: inheritance, constructor with super(), animations (Timeline, Sequential/ScaleTransition),
  * overriding onLeave() to stop the timers.
  */
 public class ResultScreen extends BaseScreen {
 
-    private static final int BREAK_SECONDS = 10;
-    private static final String[] MOVES = {"Reach up high!", "Lean to the side!", "Shake it out!"};
+    // 4-7-8 breathing: in 4 s, hold 7 s, out 8 s
+    private static final int IN_SECONDS = 4;
+    private static final int HOLD_SECONDS = 7;
+    private static final int OUT_SECONDS = 8;
+    private static final int BREAK_SECONDS = IN_SECONDS + HOLD_SECONDS + OUT_SECONDS;
 
     private final QuizSession session;
     private final SaveResult result; // null if saving failed
     private int secondsLeft = BREAK_SECONDS;
     private Timeline countdown;
-    private ParallelTransition sway; // only used for the still picture
+    private Timeline breathing;      // grows and shrinks the buddy with the breath
 
     public ResultScreen(MainApp app, QuizSession session, SaveResult result) {
         super(app, session.getLives() > 0 ? "Round complete!" : "Out of lives - good try!");
@@ -99,16 +102,26 @@ public class ResultScreen extends BaseScreen {
             ProgressBar rankBar = new ProgressBar(user.getRankProgress());
             rankBar.getStyleClass().add("xp-bar");
             rankBar.setPrefWidth(360);
+            rankBar.setMinWidth(360);
             card.getChildren().addAll(makeLabel("Rank: " + user.getRank() + "   (" + user.getXp() + " XP)", "subtitle"),
                     rankBar);
 
-            // Focus power = the focus score, shown in a friendly way.
+            // Focus power = the focus score, with what it is made of, so it is never a "magic number".
             ProgressBar focusBar = new ProgressBar(result.getFocusScore() / 100.0);
             focusBar.getStyleClass().add("xp-bar");
             focusBar.setPrefWidth(360);
+            focusBar.setMinWidth(360);
+            String parts = "On task " + result.getFocusOnTask() + "  •  Steady speed " + result.getFocusConsistency()
+                    + "  •  Careful " + result.getFocusCareful() + "  •  Stamina " + result.getFocusStamina();
+            if (result.getFocusAlertness() != null) {
+                parts += "  •  Alert " + result.getFocusAlertness();
+            }
             card.getChildren().addAll(
                     makeLabel("Focus power: " + result.getFocusScore() + " - " + focusMessage(result.getFocusScore()), "subtitle"),
-                    focusBar);
+                    focusBar,
+                    makeLabel(parts, "small-text"),
+                    makeLabel("Confidence: " + result.getFocusConfidence()
+                            + ". A short round can't prove perfect focus, so scores stay below 100.", "small-text"));
 
             if (!result.getNewBadges().isEmpty()) {
                 FlowPane badges = new FlowPane(10, 10);
@@ -156,14 +169,16 @@ public class ResultScreen extends BaseScreen {
         return "it grows with practice!";
     }
 
+    /**
+     * A 19-second "4-7-8" breathing break: breathe in for 4 s, hold for 7 s, breathe out for 8 s.
+     * The character grows while breathing in, stays big while holding, and shrinks while breathing out,
+     * so the child can follow it. Slow breathing is a simple, well-known way to calm down and refocus.
+     */
     private VBox buildBreakCard() {
-        Label heading = makeLabel("Stretch break!", "section-title");
-
-        // The stretching buddies picture (or an animated GIF if one is added, see makeStretchImage).
-        ImageView buddies = makeStretchImage();
-        Label moveLabel = makeLabel(MOVES[0], "subtitle");
-
-        Label countdownLabel = makeLabel(String.valueOf(secondsLeft), "big-number");
+        Label heading = makeLabel("Breathing break", "section-title");
+        ImageView buddy = makeBuddyImage();
+        Label stepLabel = makeLabel("Breathe in through your nose...", "subtitle");
+        Label countdownLabel = makeLabel(String.valueOf(IN_SECONDS), "big-number");
 
         Button playAgain = makeButton("Play again", "big-button");
         playAgain.setOnAction(event -> app.startRound());
@@ -173,66 +188,79 @@ public class ResultScreen extends BaseScreen {
         buttons.setAlignment(Pos.CENTER);
         buttons.setVisible(false); // shown when the break is over
 
-        // Timeline: run the KeyFrame once every second, BREAK_SECONDS times.
-        // Every 4 seconds the next move is shown (moves 0, 1, 2).
+        // The character's size follows the breath: KeyValues are animated between the KeyFrames.
+        breathing = new Timeline(
+                new KeyFrame(Duration.ZERO,
+                        new KeyValue(buddy.scaleXProperty(), 1.0), new KeyValue(buddy.scaleYProperty(), 1.0)),
+                new KeyFrame(Duration.seconds(IN_SECONDS),
+                        new KeyValue(buddy.scaleXProperty(), 1.12), new KeyValue(buddy.scaleYProperty(), 1.12)),
+                new KeyFrame(Duration.seconds(IN_SECONDS + HOLD_SECONDS),
+                        new KeyValue(buddy.scaleXProperty(), 1.12), new KeyValue(buddy.scaleYProperty(), 1.12)),
+                new KeyFrame(Duration.seconds(BREAK_SECONDS),
+                        new KeyValue(buddy.scaleXProperty(), 1.0), new KeyValue(buddy.scaleYProperty(), 1.0)));
+        breathing.play();
+
+        // Once a second: show which step we are in and how many seconds are left in that step.
         countdown = new Timeline(new KeyFrame(Duration.seconds(1), event -> {
             secondsLeft--;
-            countdownLabel.setText(String.valueOf(secondsLeft));
-            int move = Math.min(MOVES.length - 1, (BREAK_SECONDS - secondsLeft) / 4);
-            moveLabel.setText(MOVES[move]);
+            int elapsed = BREAK_SECONDS - secondsLeft;
+            if (elapsed < IN_SECONDS) {
+                stepLabel.setText("Breathe in through your nose...");
+                countdownLabel.setText(String.valueOf(IN_SECONDS - elapsed));
+            } else if (elapsed < IN_SECONDS + HOLD_SECONDS) {
+                stepLabel.setText("Hold your breath...");
+                countdownLabel.setText(String.valueOf(IN_SECONDS + HOLD_SECONDS - elapsed));
+            } else {
+                stepLabel.setText("Breathe out slowly through your mouth...");
+                countdownLabel.setText(String.valueOf(Math.max(1, BREAK_SECONDS - elapsed)));
+            }
         }));
         countdown.setCycleCount(BREAK_SECONDS);
         countdown.setOnFinished(event -> {
+            stepLabel.setText("Well done! Feeling calm?");
             countdownLabel.setText("Ready!");
-            moveLabel.setText("Great stretching!");
             buttons.setVisible(true);
             Effects.pop(buttons);
         });
         countdown.play();
 
-        VBox card = new VBox(12, heading, makeLabel("Stand up and stretch with us!", "small-text"),
-                buddies, moveLabel, countdownLabel, buttons);
+        StackPane buddyHolder = new StackPane(buddy);   // fixed space: the picture grows inside it
+        buddyHolder.setMinSize(240, 220);
+        buddyHolder.setPrefSize(240, 220);
+        VBox card = new VBox(12, heading, makeLabel("Follow the buddy: in 4, hold 7, out 8.", "small-text"),
+                buddyHolder, stepLabel, countdownLabel, buttons);
         card.getStyleClass().add("card");
         card.setAlignment(Pos.CENTER);
-        card.setPrefWidth(360);
+        card.setPrefWidth(380);
         return card;
     }
 
     /**
-     * Loads the picture from src/main/resources/images.
-     * If an animated "stretch.gif" is there, JavaFX plays it by itself.
-     * Otherwise we use the still PNG (background already removed) and make it sway left and right.
+     * The breathing buddy. Personal pictures in frontend/custom-images/ (kept on this computer only,
+     * not uploaded to GitHub) are used first: an animated breathe-buddy.gif (JavaFX plays GIFs by itself),
+     * then breathe-buddy.png. Otherwise the stretching picture that comes with the project.
      */
-    private ImageView makeStretchImage() {
-        URL gif = ResultScreen.class.getResource("/images/stretch.gif");
-        URL png = ResultScreen.class.getResource("/images/stretch-buddies.png");
-        ImageView view = new ImageView(new Image((gif != null ? gif : png).toExternalForm()));
-        view.setFitWidth(290);
+    private ImageView makeBuddyImage() {
+        File gif = new File("custom-images", "breathe-buddy.gif");
+        File png = new File("custom-images", "breathe-buddy.png");
+        Image picture;
+        if (gif.exists()) {
+            picture = new Image(gif.toURI().toString());
+        } else if (png.exists()) {
+            picture = new Image(png.toURI().toString());
+        } else {
+            picture = new Image(ResultScreen.class.getResource("/images/stretch-buddies.png").toExternalForm());
+        }
+        ImageView view = new ImageView(picture);
+        view.setFitWidth(200);
         view.setPreserveRatio(true);
         view.setSmooth(true);
-
-        if (gif == null) {
-            // A still picture: rock it gently from side to side, like stretching.
-            RotateTransition rock = new RotateTransition(Duration.millis(900), view);
-            rock.setFromAngle(-6);
-            rock.setToAngle(6);
-            rock.setAutoReverse(true);
-            rock.setCycleCount(Animation.INDEFINITE);
-            ScaleTransition bounce = new ScaleTransition(Duration.millis(450), view);
-            bounce.setToY(1.04);
-            bounce.setAutoReverse(true);
-            bounce.setCycleCount(Animation.INDEFINITE);
-            sway = new ParallelTransition(rock, bounce);
-            sway.play();
-        }
         return view;
     }
 
     @Override
     public void onLeave() {
         countdown.stop();
-        if (sway != null) {
-            sway.stop();
-        }
+        breathing.stop();
     }
 }

@@ -97,8 +97,7 @@ public class SessionService {
         for (Badge badge : unlocked) {
             badgeTitles.add(badge.getTitle());
         }
-        return new SessionSaveResponse(result.getXpEarned(), result.getFocusScore(), rankedUp,
-                badgeTitles, new UserResponse(student));
+        return new SessionSaveResponse(result, rankedUp, badgeTitles, new UserResponse(student));
     }
 
     public DashboardResponse getDashboard(Long studentId) {

@@ -77,14 +77,14 @@ They follow the ideas behind continuous performance tests used in attention rese
 They are still only proxies from a game, which is why we show trends, not a verdict.
 
 ### 18. How is the focus score calculated?
-`AttentionService.calculateFocusScore()` starts at 100 and subtracts:
-- 6 per idle event, window switch or impulsive answer;
-- 5 per time-out;
-- 4 per slow answer;
-- half of the variability above 50%;
-- a quarter of the accuracy drop.
+`AttentionService.calculateFocusScore()` builds it from **five measured parts**, each 0–100:
+- **on task** (30%): webcam eyes-on-screen %, or idle moments, window switches and time-outs per question;
+- **steady speed** (25%): coefficient of variation of answer times;
+- **careful answers** (20%): impulsive and slow answers per question;
+- **stamina** (15%): accuracy drop from the first half to the second half;
+- **alertness** (10%, webcam only): drowsy moments, yawns, too close, fidgeting.
 
-It is clamped to 0–100. These are fixed, explainable rules.
+The weighted average is then adjusted for how much evidence there is: `(answers × measured + 4 × 70) / (answers + 4)`. Parts that can't be measured yet (e.g. fewer than 3 timed answers) count as a neutral 70. The parts and a confidence label (Low / Medium / High) are saved with the round and shown to the child and parent. See Q50 for why it was changed.
 
 ### 19. How is the attention profile built?
 `buildProfile()` averages the last 5 rounds into 5 scores (0–100): focus, sustained attention (accuracy drop, slow answers and time-outs), impulse control (impulsive rate), consistency (variability) and engagement (idle + switches). The dashboard colours each one Strong (75+), Developing (50–74) or Needs support (<50). `buildInsights()` turns low scores and trends into sentences for the parent.
@@ -97,7 +97,7 @@ ML needs a large labelled dataset (children with known diagnoses), which we don'
 - Instant feedback (green/red, sound) and short-term rewards (XP, streaks, badges), which help with motivation.
 - A visible timer and only 10 questions per round, so each round stays short.
 - A gentle nudge instead of a punishment when idle.
-- A 10-second stretch break with a stick figure to copy after every round (movement helps restless children reset).
+- A 19-second 4-7-8 breathing break after every round (in 4 s, hold 7 s, out 8 s). Slow breathing is a simple, widely used calming technique.
 - Adaptive difficulty that avoids both boredom and frustration.
 
 ## JavaFX, threads, HTTP
@@ -274,3 +274,10 @@ Tests use `assertEquals`, `assertTrue` and `assertThrows` (for example the check
 
 ### 49. What is the difference between a unit test and an integration test here?
 A **unit test** checks one class alone, quickly and without Spring or a database: `BktServiceTest`, `QuizSessionTest`, `QuestionTest`, `AttentionAndSummaryTest`. An **integration test** starts the real Spring application and database and checks that the pieces work together: `AuthServiceTest` goes service → repository → H2 database → BCrypt.
+
+### 50. Why can't the focus score be 100? Isn't that unfair?
+Our first version started at 100 and only subtracted points for problems it caught. So "no problem detected" became "perfect focus", which nothing actually proved. We changed it for two reasons:
+1. **It is now built from measured parts.** Each part (on task, steady speed, careful answers, stamina, alertness) is calculated from real measurements and shown on screen. Every number can be explained.
+2. **Evidence matters.** Ten questions are a small sample: a child could be lucky, or the camera could miss something. So the score is pulled towards a typical value of 70 in proportion to how little evidence there is. With 10 flawless answers this gives about 90, and more practice moves it higher. This is the same idea as shrinkage in statistics, where extreme results from small samples are not taken at face value. A confidence label tells the parent how much to trust each score.
+
+It isn't unfair, because the same rule applies to everyone and a better round still always scores higher. It just stops the app claiming certainty it doesn't have.

@@ -58,6 +58,14 @@ public class SessionResult {
 
     // ----- calculated by the server (AttentionService) -----
     private int focusScore;            // 0-100
+    // The five parts the focus score is built from (so it can be explained), and how sure we are.
+    // Integer (not int): rounds saved before these columns existed have NULL here.
+    private Integer focusOnTask;
+    private Integer focusConsistency;
+    private Integer focusCareful;
+    private Integer focusStamina;
+    private Integer focusAlertness;    // null when the webcam was not used
+    private String focusConfidence;    // "Low", "Medium" or "High"
 
     // @Transient = NOT saved as a column. The client sends each answer's topic so BKT can update mastery.
     @Transient
@@ -65,6 +73,19 @@ public class SessionResult {
 
     public SessionResult() {
     }
+
+    public Integer getFocusOnTask() { return focusOnTask; }
+    public Integer getFocusConsistency() { return focusConsistency; }
+    public Integer getFocusCareful() { return focusCareful; }
+    public Integer getFocusStamina() { return focusStamina; }
+    public Integer getFocusAlertness() { return focusAlertness; }
+    public String getFocusConfidence() { return focusConfidence; }
+    public void setFocusOnTask(Integer focusOnTask) { this.focusOnTask = focusOnTask; }
+    public void setFocusConsistency(Integer focusConsistency) { this.focusConsistency = focusConsistency; }
+    public void setFocusCareful(Integer focusCareful) { this.focusCareful = focusCareful; }
+    public void setFocusStamina(Integer focusStamina) { this.focusStamina = focusStamina; }
+    public void setFocusAlertness(Integer focusAlertness) { this.focusAlertness = focusAlertness; }
+    public void setFocusConfidence(String focusConfidence) { this.focusConfidence = focusConfidence; }
 
     public double getLookingPercent() { return lookingPercent; }
     public double getBlinkRate() { return blinkRate; }
