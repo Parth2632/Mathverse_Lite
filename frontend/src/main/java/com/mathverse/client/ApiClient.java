@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mathverse.client.model.DashboardData;
 import com.mathverse.client.model.QuestionData;
+import com.mathverse.client.model.SaveResult;
 import com.mathverse.client.model.SessionResultData;
 import com.mathverse.client.model.UserInfo;
 import javafx.application.Platform;
@@ -71,22 +72,28 @@ public class ApiClient {
         }
     }
 
-    /** POST /api/sessions. Returns true if the server saved it. */
-    public boolean saveSession(SessionResultData result) {
+    /** POST /api/sessions. Returns the rewards, or null if it could not be saved. */
+    public SaveResult saveSession(SessionResultData result) {
         try {
             HttpResponse<String> response = post("/sessions", mapper.writeValueAsString(result));
-            return response.statusCode() == 200;
+            if (response.statusCode() == 200) {
+                return mapper.readValue(response.body(), SaveResult.class);
+            }
+            return null;
         } catch (IOException | InterruptedException e) {
             showServerDownAlert();
-            return false;
+            return null;
         }
     }
 
-    /** GET /api/students/{id}/sessions */
-    public DashboardData getStudentSessions(Long studentId) {
+    /** GET /api/students/{id}/dashboard */
+    public DashboardData getDashboard(Long studentId) {
         try {
-            HttpResponse<String> response = get("/students/" + studentId + "/sessions");
-            return mapper.readValue(response.body(), DashboardData.class);
+            HttpResponse<String> response = get("/students/" + studentId + "/dashboard");
+            if (response.statusCode() == 200) {
+                return mapper.readValue(response.body(), DashboardData.class);
+            }
+            return null;
         } catch (IOException | InterruptedException e) {
             showServerDownAlert();
             return null;
@@ -118,7 +125,7 @@ public class ApiClient {
             Alert alert = new Alert(Alert.AlertType.ERROR);
             alert.setTitle("Server not reachable");
             alert.setHeaderText("Cannot connect to the MathVerse server");
-            alert.setContentText("Please start the backend first (mvn spring-boot:run) and try again.");
+            alert.setContentText("Please start the backend first (mvnw spring-boot:run) and try again.");
             alert.show();
         });
     }

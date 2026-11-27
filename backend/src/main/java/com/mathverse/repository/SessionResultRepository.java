@@ -16,4 +16,7 @@ public interface SessionResultRepository extends JpaRepository<SessionResult, Lo
     // "findBy StudentId OrderBy Date Desc" becomes:
     // SELECT * FROM session_result WHERE student_id = ? ORDER BY date DESC
     List<SessionResult> findByStudentIdOrderByDateDesc(Long studentId);
+
+    // "countBy StudentId" becomes: SELECT COUNT(*) FROM session_result WHERE student_id = ?
+    long countByStudentId(Long studentId);
 }

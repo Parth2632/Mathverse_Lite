@@ -1,77 +1,88 @@
 package com.mathverse.service;
 
+import com.mathverse.dto.AttentionProfile;
+import com.mathverse.dto.DashboardResponse;
+import com.mathverse.dto.SessionSaveResponse;
+import com.mathverse.dto.UserResponse;
+import com.mathverse.entity.Role;
 import com.mathverse.entity.SessionResult;
+import com.mathverse.entity.User;
+import com.mathverse.model.Badge;
+import com.mathverse.model.Rank;
 import com.mathverse.repository.SessionResultRepository;
+import com.mathverse.repository.UserRepository;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Saves session results and builds a short, friendly note for the parent dashboard.
- * Concepts: service layer, dependency injection, collections, simple rule-based logic (not ML).
+ * Saves round results (with rewards) and builds the parent dashboard.
+ * Concepts: service layer, constructor dependency injection of several beans, validation with exceptions.
  */
 @Service
 public class SessionService {
 
     private final SessionResultRepository sessionResultRepository;
+    private final UserRepository userRepository;
+    private final AttentionService attentionService;
+    private final ProgressService progressService;
 
-    public SessionService(SessionResultRepository sessionResultRepository) {
+    // Spring injects all four dependencies through this one constructor.
+    public SessionService(SessionResultRepository sessionResultRepository, UserRepository userRepository,
+                          AttentionService attentionService, ProgressService progressService) {
         this.sessionResultRepository = sessionResultRepository;
+        this.userRepository = userRepository;
+        this.attentionService = attentionService;
+        this.progressService = progressService;
     }
 
-    public SessionResult saveSession(SessionResult result) {
-        if (result.getStudentId() == null || result.getTotal() <= 0) {
-            throw new IllegalArgumentException("studentId and total (> 0) are required");
+    public SessionSaveResponse saveSession(SessionResult result) {
+        User student = findStudent(result.getStudentId());
+        if (result.getTotal() <= 0 || result.getScore() < 0 || result.getScore() > result.getTotal()) {
+            throw new IllegalArgumentException("score and total are not valid");
         }
+        // XP is calculated by the client, so we at least check it is a sensible number.
+        if (result.getXpEarned() < 0 || result.getXpEarned() > result.getTotal() * 100) {
+            throw new IllegalArgumentException("xpEarned is not valid");
+        }
+
         result.setId(null);                   // always create a new row
         result.setDate(LocalDateTime.now());  // the server decides the date
         result.setAccuracy(result.getScore() * 100.0 / result.getTotal());
-        return sessionResultRepository.save(result);
+        result.setFocusScore(attentionService.calculateFocusScore(result));
+        sessionResultRepository.save(result);
+
+        Rank rankBefore = Rank.fromXp(student.getXp());
+        long roundsPlayed = sessionResultRepository.countByStudentId(student.getId());
+        List<Badge> unlocked = progressService.applyRewards(student, result, roundsPlayed);
+        boolean rankedUp = Rank.fromXp(student.getXp()) != rankBefore;
+
+        List<String> badgeTitles = new ArrayList<>();
+        for (Badge badge : unlocked) {
+            badgeTitles.add(badge.getTitle());
+        }
+        return new SessionSaveResponse(result.getXpEarned(), result.getFocusScore(), rankedUp,
+                badgeTitles, new UserResponse(student));
     }
 
-    public List<SessionResult> getSessionsForStudent(Long studentId) {
-        return sessionResultRepository.findByStudentIdOrderByDateDesc(studentId);
+    public DashboardResponse getDashboard(Long studentId) {
+        User student = findStudent(studentId);
+        List<SessionResult> sessions = sessionResultRepository.findByStudentIdOrderByDateDesc(studentId);
+        AttentionProfile profile = attentionService.buildProfile(sessions);
+        List<String> insights = attentionService.buildInsights(profile, sessions);
+        return new DashboardResponse(new UserResponse(student), sessions, profile, insights);
     }
 
-    /**
-     * Looks at the sessions and returns simple advice. These are fixed rules (if/else),
-     * based on behaviour signals. They suggest "possible distraction", they do NOT diagnose anything.
-     */
-    public String buildDashboardNote(List<SessionResult> sessions) {
-        if (sessions.isEmpty()) {
-            return "No sessions yet. Ask your child to play a round!";
+    private User findStudent(Long studentId) {
+        User student = null;
+        if (studentId != null) {
+            student = userRepository.findById(studentId).orElse(null); // orElse(null): null if no row
         }
-
-        // Add up the values from every session with a simple for-each loop.
-        double totalAccuracy = 0;
-        int totalIdle = 0;
-        int totalRushed = 0;
-        for (SessionResult s : sessions) {
-            totalAccuracy += s.getAccuracy();
-            totalIdle += s.getIdleEvents();
-            totalRushed += s.getRushedAnswers();
+        if (student == null || student.getRole() != Role.STUDENT) {
+            throw new IllegalArgumentException("Unknown student id: " + studentId);
         }
-        int count = sessions.size();
-        double avgAccuracy = totalAccuracy / count;
-        double avgIdle = (double) totalIdle / count;
-        double avgRushed = (double) totalRushed / count;
-
-        StringBuilder note = new StringBuilder();
-        if (avgIdle > 1) {
-            note.append("Frequent idle events: consider shorter sessions. ");
-        }
-        if (avgRushed > 1) {
-            note.append("Several rushed answers: encourage slowing down and checking. ");
-        }
-        if (avgAccuracy >= 80) {
-            note.append("Great accuracy! Ready for harder questions. ");
-        } else if (avgAccuracy < 50) {
-            note.append("Accuracy is low: practising at an easier level may help. ");
-        }
-        if (note.length() == 0) {
-            note.append("Steady progress. Keep going!");
-        }
-        return note.toString().trim();
+        return student;
     }
 }

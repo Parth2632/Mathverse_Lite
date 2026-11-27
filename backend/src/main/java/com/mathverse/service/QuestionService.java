@@ -1,24 +1,26 @@
 package com.mathverse.service;
 
-import com.mathverse.model.AdditionQuestion;
-import com.mathverse.model.MultiplicationQuestion;
+import com.mathverse.model.BodmasQuestion;
+import com.mathverse.model.DecimalQuestion;
+import com.mathverse.model.EquationQuestion;
+import com.mathverse.model.FractionQuestion;
+import com.mathverse.model.IntegerQuestion;
+import com.mathverse.model.LcmHcfQuestion;
+import com.mathverse.model.PercentageQuestion;
 import com.mathverse.model.Question;
-import com.mathverse.model.SubtractionQuestion;
 import org.springframework.stereotype.Service;
 
 import java.util.Random;
 
 /**
- * Creates a random question for a difficulty level.
+ * Creates a random grade 6-7 question for a difficulty level (1-3).
  * Concept: POLYMORPHISM - the method returns the parent type "Question", but the real
- * object can be an Addition, Subtraction or Multiplication question.
- *
- * Level 1: addition with numbers 1-10
- * Level 2: addition or subtraction with numbers 1-20
- * Level 3: addition, subtraction or multiplication (times tables 2-10)
+ * object is one of 7 subclasses. The caller never needs to know which one.
  */
 @Service
 public class QuestionService {
+
+    private static final int NUMBER_OF_TOPICS = 7;
 
     private final Random random = new Random();
 
@@ -31,30 +33,22 @@ public class QuestionService {
             level = 3;
         }
 
-        if (level == 1) {
-            return new AdditionQuestion(randomNumber(1, 10), randomNumber(1, 10));
+        int topic = random.nextInt(NUMBER_OF_TOPICS); // 0..6
+        switch (topic) {
+            case 0:
+                return new IntegerQuestion(level);
+            case 1:
+                return new FractionQuestion(level);
+            case 2:
+                return new DecimalQuestion(level);
+            case 3:
+                return new PercentageQuestion(level);
+            case 4:
+                return new BodmasQuestion(level);
+            case 5:
+                return new EquationQuestion(level);
+            default:
+                return new LcmHcfQuestion(level);
         }
-
-        if (level == 2) {
-            if (random.nextBoolean()) {
-                return new AdditionQuestion(randomNumber(1, 20), randomNumber(1, 20));
-            }
-            return new SubtractionQuestion(randomNumber(1, 20), randomNumber(1, 20));
-        }
-
-        // level 3: pick one of three question types
-        int type = random.nextInt(3); // 0, 1 or 2
-        if (type == 0) {
-            return new AdditionQuestion(randomNumber(10, 50), randomNumber(10, 50));
-        } else if (type == 1) {
-            return new SubtractionQuestion(randomNumber(10, 50), randomNumber(1, 30));
-        } else {
-            return new MultiplicationQuestion(randomNumber(2, 10), randomNumber(2, 10));
-        }
-    }
-
-    // Random whole number between min and max (both included).
-    private int randomNumber(int min, int max) {
-        return min + random.nextInt(max - min + 1);
     }
 }

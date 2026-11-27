@@ -3,15 +3,18 @@ package com.mathverse.config;
 import com.mathverse.entity.Role;
 import com.mathverse.entity.SessionResult;
 import com.mathverse.entity.User;
+import com.mathverse.model.Badge;
 import com.mathverse.repository.SessionResultRepository;
 import com.mathverse.repository.UserRepository;
+import com.mathverse.service.AttentionService;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
 
 /**
- * Puts demo data into the database the first time the app starts.
+ * Puts demo data into the database the first time the app starts: a student with 6 past rounds
+ * (attention slowly improving, so the parent chart shows a trend) and a parent linked to them.
  * Concepts: interface implementation (CommandLineRunner), constructor dependency injection.
  */
 // @Component = Spring creates one object of this class and manages it (a "bean").
@@ -20,12 +23,15 @@ public class DataSeeder implements CommandLineRunner {
 
     private final UserRepository userRepository;
     private final SessionResultRepository sessionResultRepository;
+    private final AttentionService attentionService;
 
-    // Constructor injection: Spring sees this constructor and passes in the repositories.
+    // Constructor injection: Spring sees this constructor and passes in the beans.
     // With only one constructor, @Autowired is not needed.
-    public DataSeeder(UserRepository userRepository, SessionResultRepository sessionResultRepository) {
+    public DataSeeder(UserRepository userRepository, SessionResultRepository sessionResultRepository,
+                      AttentionService attentionService) {
         this.userRepository = userRepository;
         this.sessionResultRepository = sessionResultRepository;
+        this.attentionService = attentionService;
     }
 
     // run() is called automatically by Spring Boot once the app has started.
@@ -35,20 +41,48 @@ public class DataSeeder implements CommandLineRunner {
             return; // data already exists (the H2 file keeps it between restarts)
         }
 
-        User student = userRepository.save(new User("alex", "1234", Role.STUDENT, null));
+        User student = new User("alex", "1234", Role.STUDENT, null);
+        student.setXp(560);
+        student.getBadges().add(Badge.FIRST_STEPS);
+        student.getBadges().add(Badge.HOT_STREAK);
+        student.getBadges().add(Badge.DEDICATED);
+        student = userRepository.save(student);
         userRepository.save(new User("parent", "1234", Role.PARENT, student.getId()));
 
-        // Two example sessions so the parent dashboard is not empty in the demo.
-        SessionResult first = new SessionResult(student.getId(), 5, 8, 4200, 2, 1, 1);
-        first.setAccuracy(62.5);
-        first.setDate(LocalDateTime.now().minusDays(2));
-        sessionResultRepository.save(first);
-
-        SessionResult second = new SessionResult(student.getId(), 7, 8, 3100, 0, 0, 2);
-        second.setAccuracy(87.5);
-        second.setDate(LocalDateTime.now().minusDays(1));
-        sessionResultRepository.save(second);
+        Long id = student.getId();
+        // daysAgo, score, avgMs, variability, idle, switches, impulsive, slow, timeouts, early%, late%, streak, xp, level
+        addDemoRound(id, 6, 5, 9800, 62, 3, 2, 2, 2, 1, 80, 20, 3, 60, 1);
+        addDemoRound(id, 5, 6, 9100, 55, 2, 1, 2, 1, 1, 80, 40, 3, 75, 1);
+        addDemoRound(id, 4, 6, 8700, 50, 2, 1, 1, 1, 0, 60, 60, 4, 80, 2);
+        addDemoRound(id, 3, 7, 8200, 44, 1, 1, 1, 1, 0, 80, 60, 4, 95, 2);
+        addDemoRound(id, 2, 8, 7600, 38, 1, 0, 1, 0, 0, 80, 80, 5, 120, 2);
+        addDemoRound(id, 1, 8, 7400, 35, 0, 0, 0, 1, 0, 80, 80, 5, 130, 2);
 
         System.out.println("Demo users created: alex/1234 (student), parent/1234 (parent)");
+    }
+
+    private void addDemoRound(Long studentId, int daysAgo, int score, int avgMs, int variability,
+                              int idle, int switches, int impulsive, int slow, int timeouts,
+                              int early, int late, int bestStreak, int xp, int level) {
+        SessionResult r = new SessionResult();
+        r.setStudentId(studentId);
+        r.setDate(LocalDateTime.now().minusDays(daysAgo));
+        r.setScore(score);
+        r.setTotal(10);
+        r.setAccuracy(score * 10.0);
+        r.setAvgResponseTime(avgMs);
+        r.setResponseVariability(variability);
+        r.setIdleEvents(idle);
+        r.setFocusLostEvents(switches);
+        r.setImpulsiveAnswers(impulsive);
+        r.setSlowAnswers(slow);
+        r.setTimeouts(timeouts);
+        r.setEarlyAccuracy(early);
+        r.setLateAccuracy(late);
+        r.setBestStreak(bestStreak);
+        r.setXpEarned(xp);
+        r.setFinalLevel(level);
+        r.setFocusScore(attentionService.calculateFocusScore(r));
+        sessionResultRepository.save(r);
     }
 }

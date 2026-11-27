@@ -4,19 +4,26 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Response of GET /api/students/{id}/sessions: a list of sessions + a note for the parent.
+ * Response of GET /api/students/{id}/dashboard.
  * Concepts: collections (List), encapsulation.
  */
 public class DashboardData {
 
-    private List<SessionResultData> sessions = new ArrayList<>();
-    private String note;
+    private UserInfo student;
+    private List<SessionResultData> sessions = new ArrayList<>(); // newest first
+    private AttentionProfileData profile;                         // null if no rounds yet
+    private List<String> insights = new ArrayList<>();
 
     public DashboardData() {
     }
 
+    public UserInfo getStudent() { return student; }
     public List<SessionResultData> getSessions() { return sessions; }
-    public String getNote() { return note; }
+    public AttentionProfileData getProfile() { return profile; }
+    public List<String> getInsights() { return insights; }
+
+    public void setStudent(UserInfo student) { this.student = student; }
     public void setSessions(List<SessionResultData> sessions) { this.sessions = sessions; }
-    public void setNote(String note) { this.note = note; }
+    public void setProfile(AttentionProfileData profile) { this.profile = profile; }
+    public void setInsights(List<String> insights) { this.insights = insights; }
 }

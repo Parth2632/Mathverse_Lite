@@ -26,7 +26,7 @@ public class QuestionController {
     @GetMapping("/next")
     public QuestionResponse next(@RequestParam(defaultValue = "1") int level) {
         Question question = questionService.generateQuestion(level);
-        // getText() and getAnswer() run the subclass's own version (polymorphism).
-        return new QuestionResponse(question.getText(), question.getAnswer());
+        // getText(), getOptions() etc. run the subclass's own version (polymorphism).
+        return new QuestionResponse(question, Math.max(1, Math.min(3, level)));
     }
 }

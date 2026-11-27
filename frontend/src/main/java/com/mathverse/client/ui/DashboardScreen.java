@@ -1,95 +1,253 @@
 package com.mathverse.client.ui;
 
 import com.mathverse.client.MainApp;
+import com.mathverse.client.model.AttentionProfileData;
 import com.mathverse.client.model.DashboardData;
 import com.mathverse.client.model.SessionResultData;
 import javafx.application.Platform;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
+import javafx.scene.chart.CategoryAxis;
+import javafx.scene.chart.LineChart;
+import javafx.scene.chart.NumberAxis;
+import javafx.scene.chart.XYChart;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.control.ProgressBar;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.cell.PropertyValueFactory;
+import javafx.scene.layout.GridPane;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
-import javafx.scene.paint.Color;
-import javafx.scene.text.Font;
+
+import java.util.List;
 
 /**
- * Parent dashboard: a table of the linked child's sessions plus a note from the server.
- * Concepts: inheritance, overriding, TableView with collections, background thread + Platform.runLater.
+ * Parent dashboard: summary numbers, the attention profile, a focus/accuracy chart,
+ * plain-language insights and a table of every round.
+ * Concepts: inheritance, overriding (isKidTheme), TableView + LineChart with collections,
+ * background thread + Platform.runLater.
  */
 public class DashboardScreen extends BaseScreen {
 
+    private Label headerLabel;
+    private Label focusValue;
+    private Label accuracyValue;
+    private Label roundsValue;
+    private Label timeValue;
+    private GridPane profileGrid;
+    private VBox insightsBox;
+    private LineChart<String, Number> chart;
     private TableView<SessionResultData> table;
-    private Label noteLabel;
+    private ScrollPane scroll;
 
     public DashboardScreen(MainApp app) {
         super(app, "Parent dashboard");
     }
 
     @Override
+    protected boolean isKidTheme() {
+        return false; // light, calm theme for parents
+    }
+
+    @Override
     protected Node buildContent() {
+        headerLabel = makeLabel("Loading...", "subtitle");
+
+        // ----- summary cards -----
+        focusValue = makeLabel("-", "big-number");
+        accuracyValue = makeLabel("-", "big-number");
+        roundsValue = makeLabel("-", "big-number");
+        timeValue = makeLabel("-", "big-number");
+        HBox summary = new HBox(16,
+                statCard("Average focus score", focusValue),
+                statCard("Average accuracy", accuracyValue),
+                statCard("Rounds played", roundsValue),
+                statCard("Average answer time", timeValue));
+
+        // ----- attention profile + chart -----
+        profileGrid = new GridPane();
+        profileGrid.setHgap(14);
+        profileGrid.setVgap(10);
+        VBox profileCard = new VBox(10, makeLabel("Attention profile (last 5 rounds)", "section-title"), profileGrid);
+        profileCard.getStyleClass().add("card");
+        profileCard.setPrefWidth(560);
+
+        NumberAxis yAxis = new NumberAxis(0, 100, 20);
+        chart = new LineChart<>(new CategoryAxis(), yAxis);
+        chart.setTitle("Focus score and accuracy per round");
+        chart.setAnimated(false);
+        chart.setPrefHeight(300);
+        VBox chartCard = new VBox(chart);
+        chartCard.getStyleClass().add("card");
+        HBox.setHgrow(chartCard, Priority.ALWAYS);
+
+        HBox middle = new HBox(16, profileCard, chartCard);
+
+        // ----- insights -----
+        insightsBox = new VBox(6);
+        VBox insightsCard = new VBox(10, makeLabel("What we noticed", "section-title"), insightsBox,
+                makeLabel("These are behaviour patterns during practice, not a medical assessment. "
+                        + "MathVerse does not diagnose ADHD.", "small-text"));
+        insightsCard.getStyleClass().add("card");
+
+        // ----- table of every round -----
         table = new TableView<>();
-        // Each column reads one getter, e.g. "shortDate" -> getShortDate()
-        addColumn("Date", "shortDate");
-        addColumn("Score", "score");
-        addColumn("Out of", "total");
+        addColumn("Date", "shortDate").setMinWidth(140);
+        addColumn("Score", "scoreText");
         addColumn("Accuracy", "accuracyText");
+        addColumn("Focus", "focusScore");
         addColumn("Avg time", "avgTimeText");
-        addColumn("Idle events", "idleEvents");
-        addColumn("Rushed", "rushedAnswers");
-        addColumn("Final level", "finalLevel");
-        table.getColumns().get(0).setMinWidth(150); // the date needs more room
+        addColumn("Idle", "idleEvents");
+        addColumn("Window switches", "focusLostEvents");
+        addColumn("Impulsive", "impulsiveAnswers");
+        addColumn("Slow", "slowAnswers");
+        addColumn("Time-outs", "timeouts");
+        addColumn("Level", "finalLevel");
+        addColumn("XP", "xpEarned");
         table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
-        table.setStyle("-fx-font-size: 15px;");
+        table.setPrefHeight(240);
+        VBox tableCard = new VBox(10, makeLabel("All rounds", "section-title"), table);
+        tableCard.getStyleClass().add("card");
 
-        noteLabel = makeLabel("Loading...", 20);
-        noteLabel.setTextFill(Color.web("#3B5BA5"));
-
-        Label disclaimer = new Label("These are simple behaviour signals (e.g. possible distraction), not a medical assessment.");
-        disclaimer.setFont(Font.font(13));
-        disclaimer.setTextFill(Color.GRAY);
-
-        Button logout = makeButton("Log out");
+        Button logout = makeButton("Log out", "big-button");
         logout.setOnAction(event -> app.logout());
 
-        loadSessions();
+        VBox content = new VBox(16, headerLabel, summary, middle, insightsCard, tableCard, logout);
+        content.setAlignment(Pos.TOP_CENTER);
+        content.setFillWidth(true);
 
-        VBox content = new VBox(18, table, noteLabel, disclaimer, logout);
-        content.setAlignment(Pos.CENTER);
-        return content;
+        scroll = new ScrollPane(content);
+        scroll.setFitToWidth(true);
+
+        loadDashboard();
+        return scroll;
     }
 
-    private void addColumn(String title, String property) {
+    private VBox statCard(String title, Label value) {
+        VBox card = new VBox(4, makeLabel(title, "small-text"), value);
+        card.getStyleClass().add("card");
+        HBox.setHgrow(card, Priority.ALWAYS);
+        card.setMaxWidth(Double.MAX_VALUE);
+        return card;
+    }
+
+    private TableColumn<SessionResultData, Object> addColumn(String title, String property) {
         TableColumn<SessionResultData, Object> column = new TableColumn<>(title);
+        // Reads the getter with that name, e.g. "focusScore" -> getFocusScore()
         column.setCellValueFactory(new PropertyValueFactory<>(property));
         table.getColumns().add(column);
+        return column;
     }
 
-    private void loadSessions() {
+    private void loadDashboard() {
         Long studentId = app.getCurrentUser().getLinkedStudentId();
         if (studentId == null) {
-            noteLabel.setText("No student is linked to this account.");
+            headerLabel.setText("No student is linked to this account.");
             return;
         }
-
         // Load on a background thread so the window does not freeze while waiting for the server.
         Thread loader = new Thread(() -> {
-            DashboardData data = app.getApi().getStudentSessions(studentId);
-
+            DashboardData data = app.getApi().getDashboard(studentId);
             // We are NOT on the JavaFX thread here. Changing UI controls from another thread
             // is not allowed, so Platform.runLater() runs this update on the JavaFX thread.
-            Platform.runLater(() -> {
-                if (data == null) {
-                    noteLabel.setText("Could not load sessions.");
-                } else {
-                    table.getItems().setAll(data.getSessions());
-                    noteLabel.setText("Note: " + data.getNote());
-                }
-            });
+            Platform.runLater(() -> showData(data));
         });
         loader.setDaemon(true);
         loader.start();
+    }
+
+    private void showData(DashboardData data) {
+        if (data == null) {
+            headerLabel.setText("Could not load the dashboard.");
+            return;
+        }
+        headerLabel.setText(data.getStudent().getUsername() + "  •  " + data.getStudent().getRank()
+                + "  •  " + data.getStudent().getXp() + " XP");
+
+        List<SessionResultData> sessions = data.getSessions();
+        table.getItems().setAll(sessions);
+
+        // Summary numbers (simple loops over the list)
+        if (!sessions.isEmpty()) {
+            double focus = 0;
+            double accuracy = 0;
+            double time = 0;
+            for (SessionResultData s : sessions) {
+                focus += s.getFocusScore();
+                accuracy += s.getAccuracy();
+                time += s.getAvgResponseTime();
+            }
+            int n = sessions.size();
+            focusValue.setText(String.valueOf(Math.round(focus / n)));
+            accuracyValue.setText(Math.round(accuracy / n) + "%");
+            timeValue.setText(Math.round(time / n / 100) / 10.0 + " s");
+        }
+        roundsValue.setText(String.valueOf(sessions.size()));
+
+        // Chart: oldest round on the left, so we walk the list backwards (it is newest first).
+        XYChart.Series<String, Number> focusSeries = new XYChart.Series<>();
+        focusSeries.setName("Focus score");
+        XYChart.Series<String, Number> accuracySeries = new XYChart.Series<>();
+        accuracySeries.setName("Accuracy %");
+        int roundNumber = 1;
+        for (int i = sessions.size() - 1; i >= 0; i--) {
+            String label = "#" + roundNumber;
+            focusSeries.getData().add(new XYChart.Data<>(label, sessions.get(i).getFocusScore()));
+            accuracySeries.getData().add(new XYChart.Data<>(label, sessions.get(i).getAccuracy()));
+            roundNumber++;
+        }
+        chart.getData().clear();
+        chart.getData().add(focusSeries);
+        chart.getData().add(accuracySeries);
+
+        // Attention profile
+        AttentionProfileData p = data.getProfile();
+        profileGrid.getChildren().clear();
+        if (p == null) {
+            profileGrid.add(makeLabel("No rounds yet.", "small-text"), 0, 0);
+        } else {
+            addProfileRow(0, "Overall focus", "Attention across the whole round", p.getFocus());
+            addProfileRow(1, "Sustained attention", "Keeps accuracy up until the end", p.getSustainedAttention());
+            addProfileRow(2, "Impulse control", "Avoids fast, careless answers", p.getImpulseControl());
+            addProfileRow(3, "Consistency", "Steady answer speed (less 'zoning out')", p.getConsistency());
+            addProfileRow(4, "Engagement", "Stays in the game, no idling or switching", p.getEngagement());
+        }
+
+        insightsBox.getChildren().clear();
+        for (String insight : data.getInsights()) {
+            insightsBox.getChildren().add(makeLabel("•  " + insight, "insight"));
+        }
+        // Start at the top of the page (after JavaFX has laid out the new content).
+        Platform.runLater(() -> scroll.setVvalue(0));
+    }
+
+    private void addProfileRow(int row, String name, String description, int value) {
+        VBox text = new VBox(0, makeLabel(name, "section-title"), makeLabel(description, "small-text"));
+        text.setPrefWidth(250);
+
+        ProgressBar bar = new ProgressBar(value / 100.0);
+        bar.setPrefWidth(150);
+        bar.getStyleClass().add("meter");
+        String level;
+        if (value >= 75) {
+            bar.getStyleClass().add("level-strong");
+            level = "Strong";
+        } else if (value >= 50) {
+            bar.getStyleClass().add("level-developing");
+            level = "Developing";
+        } else {
+            bar.getStyleClass().add("level-support");
+            level = "Needs support";
+        }
+        profileGrid.add(text, 0, row);
+        profileGrid.add(bar, 1, row);
+        Label valueLabel = makeLabel(value + "  " + level, "insight");
+        valueLabel.setWrapText(false);
+        valueLabel.setMinWidth(130);
+        profileGrid.add(valueLabel, 2, row);
     }
 }

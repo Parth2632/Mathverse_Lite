@@ -6,57 +6,77 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The rules of one practice session (8 questions). Contains NO user-interface code.
- * Concepts: encapsulation, collections (ArrayList of Attempt), simple rule-based adaptivity.
+ * The rules of one round. Contains NO user-interface code, so it is easy to read and test.
+ * Concepts: encapsulation, collections (ArrayList of Attempt), custom checked exception,
+ * simple RULE-BASED logic (not machine learning).
  *
- * Adaptive difficulty is a fixed RULE, not machine learning:
- *   - 3 correct in a row -> level up   (max 3)
- *   - 2 wrong in a row   -> level down (min 1)
+ * Game rules:
+ *   - up to 10 questions, 3 lives (a wrong answer or time-out costs a life)
+ *   - 3 correct in a row -> level up (max 3);  2 wrong in a row -> level down (min 1)
+ *   - XP = 10 / 15 / 20 for level 1 / 2 / 3, times the streak multiplier (x2 from 3, x3 from 6),
+ *     +5 for answering in under 10 s, halved if a hint was used
+ *   - power-ups: one 50-50 and two hints per round
+ *
+ * Attention signals it measures (sent to the server, which calculates the focus score):
+ *   impulsive answers, slow answers ("possible distraction"), time-outs, idle events,
+ *   window switches, answer-speed variability, and accuracy in the first vs second half.
  */
 public class QuizSession {
 
-    public static final int QUESTIONS_PER_SESSION = 8;
+    public static final int QUESTIONS_PER_ROUND = 10;
+    public static final int START_LIVES = 3;
 
     private final List<Attempt> attempts = new ArrayList<>();
     private int level = 1;
-    private int streak = 0;         // correct answers in a row (shown on screen)
+    private int lives = START_LIVES;
+    private int streak = 0;
+    private int bestStreak = 0;
     private int wrongInARow = 0;
-    private int idleEvents = 0;
-    private int possibleDistractions = 0;
-    private boolean lastWasPossibleDistraction = false;
+    private int xp = 0;
+    private int lastXpGained = 0;
+    private int lastLevelChange = 0;   // +1 level up, -1 level down, 0 no change
+    private boolean lastWasSlow = false;
 
-    /** Turns the typed text into a number, or throws InvalidAnswerException. */
-    public static int parseAnswer(String text) throws InvalidAnswerException {
-        if (text == null || text.trim().isEmpty()) {
-            throw new InvalidAnswerException("Please type an answer first.");
-        }
-        try {
-            return Integer.parseInt(text.trim());
-        } catch (NumberFormatException e) {
-            throw new InvalidAnswerException("Please type numbers only.");
-        }
+    private int fiftyFiftyLeft = 1;
+    private int hintsLeft = 2;
+    private boolean hintUsedThisQuestion = false;
+
+    private int idleEvents = 0;
+    private int focusLostEvents = 0;
+    private int slowAnswers = 0;
+
+    public Attempt recordAnswer(boolean correct, long responseTimeMs) {
+        return record(correct, responseTimeMs, false);
     }
 
-    /** Records one answer, updates the streak and the difficulty level. */
-    public Attempt recordAnswer(boolean correct, long responseTimeMs) {
-        // "Possible distraction" = much slower than usual (more than 2x the average so far).
-        // We check BEFORE adding the new attempt, so it is compared with earlier answers.
-        lastWasPossibleDistraction = !attempts.isEmpty() && responseTimeMs > 2 * getAverageResponseTime();
-        if (lastWasPossibleDistraction) {
-            possibleDistractions++;
+    public Attempt recordTimeout(long responseTimeMs) {
+        return record(false, responseTimeMs, true);
+    }
+
+    private Attempt record(boolean correct, long responseTimeMs, boolean timedOut) {
+        // "Possible distraction" = much slower than usual. Checked BEFORE adding this answer.
+        lastWasSlow = !timedOut && isMuchSlowerThanUsual(responseTimeMs);
+        if (lastWasSlow) {
+            slowAnswers++;
         }
 
-        Attempt attempt = new Attempt(correct, responseTimeMs);
+        Attempt attempt = new Attempt(correct, responseTimeMs, timedOut, hintUsedThisQuestion);
         attempts.add(attempt);
 
+        int levelBefore = level;
+        lastXpGained = 0;
         if (correct) {
             streak++;
+            bestStreak = Math.max(bestStreak, streak);
             wrongInARow = 0;
+            lastXpGained = calculateXp(responseTimeMs);
+            xp += lastXpGained;
             if (streak % 3 == 0 && level < 3) {
-                level++; // 3, 6, 9... correct in a row -> level up
+                level++;
             }
         } else {
             streak = 0;
+            lives--;
             wrongInARow++;
             if (wrongInARow == 2) {
                 if (level > 1) {
@@ -65,15 +85,68 @@ public class QuizSession {
                 wrongInARow = 0;
             }
         }
+        lastLevelChange = level - levelBefore;
+        hintUsedThisQuestion = false; // the next question starts without a hint
         return attempt;
     }
+
+    private int calculateXp(long responseTimeMs) {
+        int points = (10 + 5 * (level - 1)) * getMultiplier();
+        if (responseTimeMs < 10000) {
+            points += 5; // speed bonus
+        }
+        if (hintUsedThisQuestion) {
+            points = points / 2;
+        }
+        return points;
+    }
+
+    private boolean isMuchSlowerThanUsual(long responseTimeMs) {
+        int count = 0;
+        long sum = 0;
+        for (Attempt a : attempts) {
+            if (!a.isTimedOut()) {
+                sum += a.getResponseTimeMs();
+                count++;
+            }
+        }
+        return count >= 2 && responseTimeMs > 2 * (sum / count);
+    }
+
+    // ----- power-ups -----
+
+    public void useFiftyFifty() throws PowerUpUnavailableException {
+        if (fiftyFiftyLeft == 0) {
+            throw new PowerUpUnavailableException("No 50-50 left this round!");
+        }
+        fiftyFiftyLeft--;
+    }
+
+    public void useHint() throws PowerUpUnavailableException {
+        if (hintUsedThisQuestion) {
+            throw new PowerUpUnavailableException("You already have a hint for this question.");
+        }
+        if (hintsLeft == 0) {
+            throw new PowerUpUnavailableException("No hints left this round!");
+        }
+        hintsLeft--;
+        hintUsedThisQuestion = true;
+    }
+
+    // ----- attention events reported by the screen -----
 
     public void addIdleEvent() {
         idleEvents++;
     }
 
+    public void addFocusLostEvent() {
+        focusLostEvents++;
+    }
+
+    // ----- results -----
+
     public boolean isFinished() {
-        return attempts.size() >= QUESTIONS_PER_SESSION;
+        return attempts.size() >= QUESTIONS_PER_ROUND || lives <= 0;
     }
 
     public int getScore() {
@@ -86,44 +159,128 @@ public class QuizSession {
         return score;
     }
 
-    public int getRushedCount() {
+    public int getAccuracyPercent() {
+        if (attempts.isEmpty()) {
+            return 0;
+        }
+        return getScore() * 100 / attempts.size();
+    }
+
+    /** Accuracy (%) of the attempts from index "from" (included) to "to" (excluded). */
+    private double accuracyBetween(int from, int to) {
+        if (to <= from) {
+            return 0;
+        }
+        int correct = 0;
+        for (int i = from; i < to; i++) {
+            if (attempts.get(i).isCorrect()) {
+                correct++;
+            }
+        }
+        return correct * 100.0 / (to - from);
+    }
+
+    /** Average response time of answered (not timed-out) questions. */
+    public double getAverageResponseTime() {
+        int count = 0;
+        long sum = 0;
+        for (Attempt a : attempts) {
+            if (!a.isTimedOut()) {
+                sum += a.getResponseTimeMs();
+                count++;
+            }
+        }
+        return count == 0 ? 0 : (double) sum / count;
+    }
+
+    /**
+     * How much the answer speed changes: standard deviation / average x 100 (coefficient of variation).
+     * Big swings between fast and very slow answers can mean attention comes and goes.
+     */
+    public double getResponseVariability() {
+        double average = getAverageResponseTime();
+        int count = 0;
+        double squares = 0;
+        for (Attempt a : attempts) {
+            if (!a.isTimedOut()) {
+                double difference = a.getResponseTimeMs() - average;
+                squares += difference * difference;
+                count++;
+            }
+        }
+        if (count < 3 || average == 0) {
+            return 0;
+        }
+        return Math.sqrt(squares / count) / average * 100;
+    }
+
+    public int getImpulsiveCount() {
         int count = 0;
         for (Attempt a : attempts) {
-            if (a.isRushed()) {
+            if (a.isImpulsive()) {
                 count++;
             }
         }
         return count;
     }
 
-    public double getAverageResponseTime() {
-        if (attempts.isEmpty()) {
-            return 0;
-        }
-        long sum = 0;
+    public int getTimeoutCount() {
+        int count = 0;
         for (Attempt a : attempts) {
-            sum += a.getResponseTimeMs();
+            if (a.isTimedOut()) {
+                count++;
+            }
         }
-        return (double) sum / attempts.size();
+        return count;
     }
 
-    /** Packs the session into the object we send to POST /api/sessions. */
+    /** Packs the round into the object we send to POST /api/sessions. */
     public SessionResultData toResult(Long studentId) {
+        int total = attempts.size();
+        int half = total / 2;
+
         SessionResultData result = new SessionResultData();
         result.setStudentId(studentId);
         result.setScore(getScore());
-        result.setTotal(attempts.size());
-        result.setAvgResponseTime(getAverageResponseTime());
-        result.setIdleEvents(idleEvents);
-        result.setRushedAnswers(getRushedCount());
+        result.setTotal(total);
+        result.setBestStreak(bestStreak);
+        result.setXpEarned(xp);
         result.setFinalLevel(level);
-        return result; // accuracy and date are calculated by the server
+        result.setAvgResponseTime(getAverageResponseTime());
+        result.setResponseVariability(getResponseVariability());
+        result.setIdleEvents(idleEvents);
+        result.setFocusLostEvents(focusLostEvents);
+        result.setImpulsiveAnswers(getImpulsiveCount());
+        result.setSlowAnswers(slowAnswers);
+        result.setTimeouts(getTimeoutCount());
+        if (total >= 4) {
+            result.setEarlyAccuracy(accuracyBetween(0, half));
+            result.setLateAccuracy(accuracyBetween(half, total));
+        } else {
+            result.setEarlyAccuracy(getAccuracyPercent());
+            result.setLateAccuracy(getAccuracyPercent());
+        }
+        return result; // accuracy, date and focus score are calculated by the server
+    }
+
+    public int getMultiplier() {
+        if (streak >= 6) {
+            return 3;
+        }
+        if (streak >= 3) {
+            return 2;
+        }
+        return 1;
     }
 
     public int getLevel() { return level; }
+    public int getLives() { return lives; }
     public int getStreak() { return streak; }
-    public int getQuestionNumber() { return attempts.size() + 1; }
-    public int getIdleEvents() { return idleEvents; }
-    public int getPossibleDistractions() { return possibleDistractions; }
-    public boolean wasLastPossibleDistraction() { return lastWasPossibleDistraction; }
+    public int getXp() { return xp; }
+    public int getLastXpGained() { return lastXpGained; }
+    public int getLastLevelChange() { return lastLevelChange; }
+    public boolean wasLastSlow() { return lastWasSlow; }
+    public int getFiftyFiftyLeft() { return fiftyFiftyLeft; }
+    public int getHintsLeft() { return hintsLeft; }
+    public int getAnsweredCount() { return attempts.size(); }
 }

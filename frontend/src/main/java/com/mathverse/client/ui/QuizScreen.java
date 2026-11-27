@@ -2,189 +2,323 @@ package com.mathverse.client.ui;
 
 import com.mathverse.client.MainApp;
 import com.mathverse.client.logic.Attempt;
-import com.mathverse.client.logic.InvalidAnswerException;
+import com.mathverse.client.logic.PowerUpUnavailableException;
 import com.mathverse.client.logic.QuizSession;
 import com.mathverse.client.model.QuestionData;
+import com.mathverse.client.model.SaveResult;
 import com.mathverse.client.model.SessionResultData;
+import javafx.animation.KeyFrame;
+import javafx.animation.KeyValue;
 import javafx.animation.PauseTransition;
+import javafx.animation.Timeline;
 import javafx.application.Platform;
-import javafx.geometry.Insets;
+import javafx.beans.property.DoubleProperty;
+import javafx.beans.property.SimpleDoubleProperty;
+import javafx.beans.value.ChangeListener;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
-import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
-import javafx.scene.control.TextField;
+import javafx.scene.control.ProgressBar;
 import javafx.scene.input.InputEvent;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
+import javafx.scene.layout.ColumnConstraints;
+import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
-import javafx.scene.paint.Color;
-import javafx.scene.text.Font;
 import javafx.util.Duration;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
 /**
- * One question at a time, big font, instant green/red feedback and a streak counter.
- * Also collects the attention signals (behavioural proxies, NOT a diagnosis):
- *   - idle detection: no key/mouse input for 15 s -> gentle "Still with me?" message
- *   - response time per question (System.currentTimeMillis())
- *   - rushed answers and possible distraction (see QuizSession / Attempt)
- * Concepts: inheritance, overriding, event handling, timers (PauseTransition),
- * try/catch/finally with a custom exception, background thread + Platform.runLater.
+ * The game: one multiple-choice question at a time, lives, a timer bar, XP, streaks and power-ups.
+ *
+ * It also measures attention signals (behaviour patterns, NOT a diagnosis):
+ *   - idle detection: no key/mouse input for 12 s -> gentle "Still with me?" nudge
+ *   - window switching: the game window lost focus (the child went to another app)
+ *   - response time of every answer (System.currentTimeMillis())
+ *   - impulsive / slow answers and time-outs (counted in QuizSession)
+ *
+ * Concepts: inheritance, overriding, event handling (buttons, keys, event filters),
+ * timers (Timeline, PauseTransition), properties + listeners, try/catch/finally,
+ * background thread + Platform.runLater.
  */
 public class QuizScreen extends BaseScreen {
 
-    private static final int IDLE_SECONDS = 15;
-    private static final String CARD_STYLE = "-fx-background-radius: 20; -fx-background-color: ";
+    private static final int SECONDS_PER_QUESTION = 30;
+    private static final int IDLE_SECONDS = 12;
+    private static final String[] LETTERS = {"A", "B", "C", "D"};
+    private static final String[] PRAISE = {"Correct!", "Awesome!", "Nailed it!", "Brilliant!", "Super!"};
 
     private final QuizSession session = new QuizSession();
-    private QuestionData currentQuestion;
+    private QuestionData question;
     private long questionShownAt;
-    private boolean waitingForNext = false;
+    private boolean locked = true; // true = answers are ignored (between questions)
 
-    private VBox card;
+    private HBox heartsBox;
     private Label progressLabel;
     private Label streakLabel;
+    private Label xpLabel;
+    private Label topicLabel;
     private Label questionLabel;
-    private Label feedbackLabel;
-    private TextField answerField;
-    private Button checkButton;
+    private Label messageLabel;
+    private final Button[] optionButtons = new Button[4];
+    private Button fiftyButton;
+    private Button hintButton;
+    private ProgressBar timerBar;
+
+    private final DoubleProperty timeLeft = new SimpleDoubleProperty(1.0); // 1.0 = full, 0.0 = empty
+    private Timeline questionTimer;
     private PauseTransition idleTimer;
+    private ChangeListener<Boolean> windowFocusListener;
 
     public QuizScreen(MainApp app) {
-        super(app, "Practice time");
+        super(app, null);
     }
 
     @Override
     protected Node buildContent() {
-        progressLabel = makeLabel("", 20);
-        streakLabel = makeLabel("", 20);
-        streakLabel.setTextFill(Color.DARKORANGE);
-        HBox topBar = new HBox(40, progressLabel, streakLabel);
-        topBar.setAlignment(Pos.CENTER);
+        // ----- top bar (HUD): lives, progress, streak, XP -----
+        heartsBox = new HBox(10);
+        progressLabel = makeLabel("", "hud-label");
+        streakLabel = makeLabel("", "hud-label");
+        streakLabel.getStyleClass().add("streak-label");
+        xpLabel = makeLabel("", "hud-label");
+        xpLabel.getStyleClass().add("xp-label");
+        Region spacer = new Region();
+        HBox.setHgrow(spacer, Priority.ALWAYS);
+        HBox hud = new HBox(30, heartsBox, spacer, progressLabel, streakLabel, xpLabel);
+        hud.setAlignment(Pos.CENTER_LEFT);
 
-        questionLabel = makeLabel("", 64);
+        // ----- timer bar: its progress is BOUND to the timeLeft property -----
+        timerBar = new ProgressBar();
+        timerBar.getStyleClass().add("timer-bar");
+        timerBar.setMaxWidth(Double.MAX_VALUE);
+        timerBar.progressProperty().bind(timeLeft);
+        timeLeft.addListener((observable, oldValue, newValue) -> updateTimerColour(newValue.doubleValue()));
 
-        answerField = new TextField();
-        answerField.setFont(Font.font(36));
-        answerField.setMaxWidth(220);
-        answerField.setAlignment(Pos.CENTER);
-
-        checkButton = makeButton("Check");
-        checkButton.setOnAction(event -> submitAnswer());
-        answerField.setOnAction(event -> submitAnswer()); // Enter key also submits
-
-        feedbackLabel = makeLabel("", 26);
-
-        card = new VBox(25, questionLabel, answerField, checkButton, feedbackLabel);
+        // ----- question card -----
+        topicLabel = makeLabel("", "topic-chip");
+        questionLabel = makeLabel("Loading...", "question-text");
+        VBox card = new VBox(14, topicLabel, questionLabel);
+        card.getStyleClass().add("question-card");
         card.setAlignment(Pos.CENTER);
-        card.setPadding(new Insets(40));
-        card.setStyle(CARD_STYLE + "white;");
+
+        // ----- 4 answer buttons in a 2 x 2 grid -----
+        GridPane grid = new GridPane();
+        grid.setHgap(18);
+        grid.setVgap(18);
+        for (int i = 0; i < 2; i++) {
+            ColumnConstraints column = new ColumnConstraints();
+            column.setPercentWidth(50);
+            grid.getColumnConstraints().add(column);
+        }
+        for (int i = 0; i < 4; i++) {
+            Button button = new Button();
+            button.getStyleClass().addAll("option", "option-" + i);
+            button.setMaxWidth(Double.MAX_VALUE);
+            button.setFocusTraversable(false); // so Space/Enter cannot press an answer by accident
+            final int index = i;               // lambdas need a (effectively) final variable
+            button.setOnAction(event -> chooseOption(index));
+            Effects.addHoverGrow(button);
+            optionButtons[i] = button;
+            grid.add(button, i % 2, i / 2);
+        }
+
+        // ----- power-ups and messages -----
+        fiftyButton = makeButton("", "power-up");
+        fiftyButton.setFocusTraversable(false);
+        fiftyButton.setOnAction(event -> useFiftyFifty());
+        hintButton = makeButton("", "power-up");
+        hintButton.setFocusTraversable(false);
+        hintButton.setOnAction(event -> useHint());
+        messageLabel = makeLabel("", "message");
+        HBox bottom = new HBox(14, fiftyButton, hintButton, messageLabel);
+        bottom.setAlignment(Pos.CENTER_LEFT);
+
+        // Keys 1-4 or A-D also answer (event handler on the whole screen).
+        root.addEventHandler(KeyEvent.KEY_PRESSED, event -> handleKey(event.getCode()));
 
         setUpIdleDetection();
+        setUpWindowFocusTracking();
+        updateHud();
         loadNextQuestion();
 
-        VBox content = new VBox(25, topBar, card);
-        content.setAlignment(Pos.CENTER);
+        VBox content = new VBox(18, hud, timerBar, card, grid, bottom);
+        content.setAlignment(Pos.TOP_CENTER);
         return content;
     }
 
-    /** Idle detection: a 15-second timer that restarts on ANY key or mouse input. */
+    // ================= attention signals =================
+
+    /** Idle detection: a 12-second timer that restarts on ANY key or mouse input. */
     private void setUpIdleDetection() {
         idleTimer = new PauseTransition(Duration.seconds(IDLE_SECONDS));
         idleTimer.setOnFinished(event -> onIdle());
-
-        // An event FILTER on the root sees every input event before the controls do.
+        // An event FILTER on the root sees every input event before the buttons do.
         root.addEventFilter(InputEvent.ANY, event -> idleTimer.playFromStart());
         idleTimer.play();
     }
 
     private void onIdle() {
-        session.addIdleEvent();
-        Alert alert = new Alert(Alert.AlertType.INFORMATION);
-        alert.setTitle("Hello!");
-        alert.setHeaderText("Still with me?");
-        alert.setContentText("Take a deep breath and have a go at this one. You can do it!");
-        // show() not showAndWait(): JavaFX does not allow waiting inside an animation callback.
-        alert.setOnHidden(event -> idleTimer.playFromStart());
-        alert.show();
+        if (!locked) {
+            session.addIdleEvent();
+            Effects.banner(effectsLayer, "Still with me?");
+            showMessage("Take a breath, read the question again, and pick your answer.");
+            SoundPlayer.nudge();
+        }
+        idleTimer.playFromStart();
     }
+
+    /** Counts how often the game window loses focus (the child switched to another app). */
+    private void setUpWindowFocusTracking() {
+        windowFocusListener = (observable, wasFocused, isFocused) -> {
+            if (!isFocused && !locked) {
+                session.addFocusLostEvent();
+            } else if (isFocused && !locked) {
+                showMessage("Welcome back! Let's keep going.");
+            }
+        };
+        app.getStage().focusedProperty().addListener(windowFocusListener);
+    }
+
+    // ================= questions =================
 
     private void loadNextQuestion() {
-        currentQuestion = app.getApi().getNextQuestion(session.getLevel());
-        if (currentQuestion == null) {
-            questionLabel.setText("Server not reachable");
+        question = app.getApi().getNextQuestion(session.getLevel());
+        if (question == null) {
+            questionLabel.setText("Cannot reach the server.");
             return;
         }
-        questionLabel.setText(currentQuestion.getText());
-        answerField.clear();
-        answerField.setDisable(false);
-        checkButton.setDisable(false);
-        feedbackLabel.setText("");
-        card.setStyle(CARD_STYLE + "white;");
-        progressLabel.setText("Question " + session.getQuestionNumber() + " of " + QuizSession.QUESTIONS_PER_SESSION
-                + "   |   Level " + session.getLevel());
-        streakLabel.setText("Streak: " + session.getStreak());
+        topicLabel.setText(question.getTopic().toUpperCase() + "   •   LEVEL " + question.getLevel());
+        questionLabel.setText(question.getText());
+        for (int i = 0; i < 4; i++) {
+            Button button = optionButtons[i];
+            button.setText(LETTERS[i] + "     " + question.getOptions().get(i));
+            button.getStyleClass().removeAll("correct", "wrong", "faded");
+            button.setDisable(false);
+        }
+        showMessage("");
+        locked = false;
+        updateHud();
+        Effects.pop(questionLabel);
 
-        // The text field may not be on screen yet, so ask JavaFX to focus it a moment later.
-        Platform.runLater(() -> answerField.requestFocus());
         questionShownAt = System.currentTimeMillis(); // start timing this question
+        startQuestionTimer();
+        Platform.runLater(() -> root.requestFocus());  // so the keyboard shortcuts work straight away
     }
 
-    private void submitAnswer() {
-        if (currentQuestion == null || waitingForNext) {
+    /** Animates timeLeft from 1 to 0 over 30 seconds; the bound timer bar follows it. */
+    private void startQuestionTimer() {
+        if (questionTimer != null) {
+            questionTimer.stop();
+        }
+        timeLeft.set(1.0);
+        questionTimer = new Timeline(
+                new KeyFrame(Duration.seconds(SECONDS_PER_QUESTION), new KeyValue(timeLeft, 0.0)));
+        questionTimer.setOnFinished(event -> onTimeUp());
+        questionTimer.play();
+    }
+
+    private void updateTimerColour(double value) {
+        String colour = "timer-ok";
+        if (value < 0.25) {
+            colour = "timer-danger";
+        } else if (value < 0.5) {
+            colour = "timer-warn";
+        }
+        if (!timerBar.getStyleClass().contains(colour)) {
+            timerBar.getStyleClass().removeAll("timer-ok", "timer-warn", "timer-danger");
+            timerBar.getStyleClass().add(colour);
+        }
+    }
+
+    private void handleKey(KeyCode code) {
+        if (code == KeyCode.DIGIT1 || code == KeyCode.NUMPAD1 || code == KeyCode.A) {
+            chooseOption(0);
+        } else if (code == KeyCode.DIGIT2 || code == KeyCode.NUMPAD2 || code == KeyCode.B) {
+            chooseOption(1);
+        } else if (code == KeyCode.DIGIT3 || code == KeyCode.NUMPAD3 || code == KeyCode.C) {
+            chooseOption(2);
+        } else if (code == KeyCode.DIGIT4 || code == KeyCode.NUMPAD4 || code == KeyCode.D) {
+            chooseOption(3);
+        }
+    }
+
+    // ================= answering =================
+
+    private void chooseOption(int index) {
+        if (locked || question == null || optionButtons[index].isDisabled()) {
             return;
         }
-        try {
-            int typed = QuizSession.parseAnswer(answerField.getText()); // may throw
-            long responseTime = System.currentTimeMillis() - questionShownAt;
-            int levelBefore = session.getLevel();
+        locked = true;
+        questionTimer.stop();
+        long responseTime = System.currentTimeMillis() - questionShownAt;
+        boolean correct = index == question.getCorrectIndex();
+        Attempt attempt = session.recordAnswer(correct, responseTime);
 
-            Attempt attempt = session.recordAnswer(typed == currentQuestion.getAnswer(), responseTime);
-            showFeedback(attempt, levelBefore);
-            goToNextAfterPause();
-        } catch (InvalidAnswerException e) {
-            feedbackLabel.setText(e.getMessage());
-            feedbackLabel.setTextFill(Color.DARKORANGE);
-        } finally {
-            // Runs whether or not there was an error: keep the cursor in the answer box.
-            answerField.requestFocus();
-        }
-    }
-
-    private void showFeedback(Attempt attempt, int levelBefore) {
-        String message;
-        if (attempt.isCorrect()) {
-            message = "Correct! Well done!";
-            feedbackLabel.setTextFill(Color.GREEN);
-            card.setStyle(CARD_STYLE + "#C8F7C5;"); // instant green
+        Button chosen = optionButtons[index];
+        if (correct) {
+            chosen.getStyleClass().add("correct");
+            Effects.pop(chosen);
+            Effects.floatingText(effectsLayer, chosen, "+" + session.getLastXpGained() + " XP");
+            SoundPlayer.correct();
+            String message = PRAISE[session.getAnsweredCount() % PRAISE.length];
+            if (session.getStreak() >= 3) {
+                message += "  " + session.getStreak() + " in a row - XP x" + session.getMultiplier() + "!";
+            }
+            if (session.getStreak() == 3 || session.getStreak() == 6 || session.getStreak() == 10) {
+                Effects.confetti(effectsLayer);
+            }
+            showMessage(message);
         } else {
-            message = "Not quite. The answer is " + currentQuestion.getAnswer() + ".";
-            feedbackLabel.setTextFill(Color.CRIMSON);
-            card.setStyle(CARD_STYLE + "#F9C6C6;"); // instant red
+            chosen.getStyleClass().add("wrong");
+            optionButtons[question.getCorrectIndex()].getStyleClass().add("correct");
+            Effects.shake(chosen);
+            SoundPlayer.wrong();
+            String message = "Not quite - the answer is " + question.getCorrectAnswer() + ".";
+            if (attempt.isImpulsive()) {
+                message += " Tip: read all four options first.";
+            }
+            showMessage(message);
         }
-        if (attempt.isRushed()) {
-            message += "\nSlow down a little and check your answer.";
-        } else if (session.wasLastPossibleDistraction()) {
-            message += "\nThat one took a while - that's okay!";
-        }
-        if (session.getLevel() > levelBefore) {
-            message += "\nLevel up!";
-        }
-        feedbackLabel.setText(message);
-        streakLabel.setText("Streak: " + session.getStreak());
+        finishQuestion();
     }
 
-    /** Wait 1.5 s so the child can see the feedback, then show the next question. */
-    private void goToNextAfterPause() {
-        waitingForNext = true;
-        answerField.setDisable(true);
-        checkButton.setDisable(true);
+    private void onTimeUp() {
+        if (locked) {
+            return;
+        }
+        locked = true;
+        session.recordTimeout(SECONDS_PER_QUESTION * 1000L);
+        optionButtons[question.getCorrectIndex()].getStyleClass().add("correct");
+        SoundPlayer.wrong();
+        showMessage("Time's up! The answer is " + question.getCorrectAnswer() + ".");
+        finishQuestion();
+    }
 
-        PauseTransition pause = new PauseTransition(Duration.seconds(1.5));
+    /** Shared by answering and time-out: update the HUD, show level changes, then move on. */
+    private void finishQuestion() {
+        for (Button button : optionButtons) {
+            button.setDisable(true);
+        }
+        updateHud();
+        if (session.getLastLevelChange() > 0) {
+            Effects.banner(effectsLayer, "LEVEL UP!");
+            SoundPlayer.levelUp();
+        } else if (session.getLastLevelChange() < 0) {
+            showMessage(messageLabel.getText() + " Let's try some easier ones.");
+        }
+
+        PauseTransition pause = new PauseTransition(Duration.seconds(1.8));
         pause.setOnFinished(event -> {
-            waitingForNext = false;
             if (session.isFinished()) {
-                finishSession();
+                finishRound();
             } else {
                 loadNextQuestion();
             }
@@ -192,23 +326,98 @@ public class QuizScreen extends BaseScreen {
         pause.play();
     }
 
-    private void finishSession() {
-        idleTimer.stop();
-        questionLabel.setText("Saving...");
+    // ================= power-ups =================
+
+    private void useFiftyFifty() {
+        if (locked) {
+            return;
+        }
+        try {
+            session.useFiftyFifty(); // may throw PowerUpUnavailableException
+            List<Integer> wrongIndexes = new ArrayList<>();
+            for (int i = 0; i < 4; i++) {
+                if (i != question.getCorrectIndex()) {
+                    wrongIndexes.add(i);
+                }
+            }
+            Collections.shuffle(wrongIndexes);
+            for (int i = 0; i < 2; i++) {
+                Button button = optionButtons[wrongIndexes.get(i)];
+                button.setDisable(true);
+                button.getStyleClass().add("faded");
+            }
+            SoundPlayer.powerUp();
+        } catch (PowerUpUnavailableException e) {
+            showMessage(e.getMessage());
+            Effects.shake(fiftyButton);
+        } finally {
+            updateHud(); // runs in both cases: refresh the power-up counters
+        }
+    }
+
+    private void useHint() {
+        if (locked) {
+            return;
+        }
+        try {
+            session.useHint();
+            showMessage("Hint: " + question.getHint() + "  (half XP)");
+            SoundPlayer.powerUp();
+        } catch (PowerUpUnavailableException e) {
+            showMessage(e.getMessage());
+            Effects.shake(hintButton);
+        } finally {
+            updateHud();
+        }
+    }
+
+    // ================= end of the round =================
+
+    private void finishRound() {
+        stopTimers();
+        questionLabel.setText("Saving your score...");
         SessionResultData result = session.toResult(app.getCurrentUser().getId());
 
-        // Network calls can be slow, so we do them on a BACKGROUND thread to keep the UI responsive.
+        // Network calls can be slow, so we do them on a BACKGROUND thread to keep the UI smooth.
         Thread saver = new Thread(() -> {
-            boolean saved = app.getApi().saveSession(result);
-            // Back on the JavaFX thread: only this thread may change the screen.
-            Platform.runLater(() -> app.showScreen(new BreakScreen(app, session, saved)));
+            SaveResult saved = app.getApi().saveSession(result);
+            // Back to the JavaFX thread: only this thread may change the screen.
+            Platform.runLater(() -> app.showScreen(new ResultScreen(app, session, saved)));
         });
         saver.setDaemon(true); // do not keep the app alive if the window is closed
         saver.start();
     }
 
+    private void updateHud() {
+        heartsBox.getChildren().clear();
+        for (int i = 0; i < QuizSession.START_LIVES; i++) {
+            heartsBox.getChildren().add(Effects.heart(i < session.getLives()));
+        }
+        // While a question is open it is number answered+1; after answering we keep showing the same number.
+        int number = locked ? session.getAnsweredCount() : session.getAnsweredCount() + 1;
+        number = Math.max(1, Math.min(number, QuizSession.QUESTIONS_PER_ROUND));
+        progressLabel.setText("Question " + number + " / " + QuizSession.QUESTIONS_PER_ROUND);
+        streakLabel.setText("Streak " + session.getStreak()
+                + (session.getMultiplier() > 1 ? "  (x" + session.getMultiplier() + ")" : ""));
+        xpLabel.setText(session.getXp() + " XP");
+        fiftyButton.setText("50-50  (" + session.getFiftyFiftyLeft() + ")");
+        hintButton.setText("Hint  (" + session.getHintsLeft() + ")");
+    }
+
+    private void showMessage(String text) {
+        messageLabel.setText(text);
+    }
+
+    private void stopTimers() {
+        if (questionTimer != null) {
+            questionTimer.stop();
+        }
+        idleTimer.stop();
+        app.getStage().focusedProperty().removeListener(windowFocusListener);
+    }
+
     @Override
     public void onLeave() {
-        idleTimer.stop();
+        stopTimers();
     }
 }

@@ -1,25 +1,31 @@
 package com.mathverse.client.logic;
 
 /**
- * One answer given by the student: was it correct, how long did it take, was it rushed?
+ * One answer given by the student.
  * Concepts: encapsulation (private final fields, only getters), constructor logic.
  */
 public class Attempt {
 
-    // Under 1.5 seconds AND wrong = probably answered without really reading the question.
-    public static final long RUSHED_LIMIT_MS = 1500;
+    // Wrong AND faster than 2 seconds = probably clicked without reading all the options.
+    public static final long IMPULSIVE_LIMIT_MS = 2000;
 
     private final boolean correct;
     private final long responseTimeMs;
-    private final boolean rushed;
+    private final boolean timedOut;
+    private final boolean usedHint;
+    private final boolean impulsive;
 
-    public Attempt(boolean correct, long responseTimeMs) {
+    public Attempt(boolean correct, long responseTimeMs, boolean timedOut, boolean usedHint) {
         this.correct = correct;
         this.responseTimeMs = responseTimeMs;
-        this.rushed = responseTimeMs < RUSHED_LIMIT_MS && !correct;
+        this.timedOut = timedOut;
+        this.usedHint = usedHint;
+        this.impulsive = !correct && !timedOut && responseTimeMs < IMPULSIVE_LIMIT_MS;
     }
 
     public boolean isCorrect() { return correct; }
     public long getResponseTimeMs() { return responseTimeMs; }
-    public boolean isRushed() { return rushed; }
+    public boolean isTimedOut() { return timedOut; }
+    public boolean isUsedHint() { return usedHint; }
+    public boolean isImpulsive() { return impulsive; }
 }

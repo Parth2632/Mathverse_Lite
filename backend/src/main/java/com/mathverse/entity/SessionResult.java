@@ -8,7 +8,8 @@ import jakarta.persistence.Id;
 import java.time.LocalDateTime;
 
 /**
- * The result of one practice session (8 questions) played by a student.
+ * The result of one round (up to 10 questions) played by a student, including the
+ * attention signals measured during the round.
  * Concepts: ORM with JPA (one object = one table row), encapsulation.
  * Spring's Jackson library also converts this object to/from JSON automatically.
  */
@@ -20,27 +21,31 @@ public class SessionResult {
     private Long id;
 
     private Long studentId;
-    private LocalDateTime date;     // set by the server when the result is saved
-    private int score;              // number of correct answers
-    private int total;              // number of questions
-    private double accuracy;        // percentage 0-100, calculated by the server
-    private double avgResponseTime; // milliseconds
-    private int idleEvents;         // how many times "Still with me?" was shown
-    private int rushedAnswers;      // answered in under 1.5 s AND wrong
-    private int finalLevel;         // difficulty level (1-3) at the end
+    private LocalDateTime date;        // set by the server when the result is saved
+
+    // ----- performance -----
+    private int score;                 // correct answers
+    private int total;                 // questions answered
+    private double accuracy;           // percentage 0-100, calculated by the server
+    private int bestStreak;            // most correct answers in a row
+    private int xpEarned;
+    private int finalLevel;            // difficulty level (1-3) at the end
+
+    // ----- attention signals (measured by the client) -----
+    private double avgResponseTime;    // milliseconds
+    private double responseVariability; // how much answer speed changes (coefficient of variation, %)
+    private int idleEvents;            // no mouse/keyboard input for 12 s
+    private int focusLostEvents;       // the student switched to another window
+    private int impulsiveAnswers;      // wrong AND answered in under 2 s
+    private int slowAnswers;           // took more than 2x the usual time ("possible distraction")
+    private int timeouts;              // the timer ran out
+    private double earlyAccuracy;      // accuracy in the first half of the round
+    private double lateAccuracy;       // accuracy in the second half of the round
+
+    // ----- calculated by the server (AttentionService) -----
+    private int focusScore;            // 0-100
 
     public SessionResult() {
-    }
-
-    public SessionResult(Long studentId, int score, int total, double avgResponseTime,
-                         int idleEvents, int rushedAnswers, int finalLevel) {
-        this.studentId = studentId;
-        this.score = score;
-        this.total = total;
-        this.avgResponseTime = avgResponseTime;
-        this.idleEvents = idleEvents;
-        this.rushedAnswers = rushedAnswers;
-        this.finalLevel = finalLevel;
     }
 
     public Long getId() { return id; }
@@ -49,10 +54,19 @@ public class SessionResult {
     public int getScore() { return score; }
     public int getTotal() { return total; }
     public double getAccuracy() { return accuracy; }
-    public double getAvgResponseTime() { return avgResponseTime; }
-    public int getIdleEvents() { return idleEvents; }
-    public int getRushedAnswers() { return rushedAnswers; }
+    public int getBestStreak() { return bestStreak; }
+    public int getXpEarned() { return xpEarned; }
     public int getFinalLevel() { return finalLevel; }
+    public double getAvgResponseTime() { return avgResponseTime; }
+    public double getResponseVariability() { return responseVariability; }
+    public int getIdleEvents() { return idleEvents; }
+    public int getFocusLostEvents() { return focusLostEvents; }
+    public int getImpulsiveAnswers() { return impulsiveAnswers; }
+    public int getSlowAnswers() { return slowAnswers; }
+    public int getTimeouts() { return timeouts; }
+    public double getEarlyAccuracy() { return earlyAccuracy; }
+    public double getLateAccuracy() { return lateAccuracy; }
+    public int getFocusScore() { return focusScore; }
 
     public void setId(Long id) { this.id = id; }
     public void setStudentId(Long studentId) { this.studentId = studentId; }
@@ -60,8 +74,17 @@ public class SessionResult {
     public void setScore(int score) { this.score = score; }
     public void setTotal(int total) { this.total = total; }
     public void setAccuracy(double accuracy) { this.accuracy = accuracy; }
-    public void setAvgResponseTime(double avgResponseTime) { this.avgResponseTime = avgResponseTime; }
-    public void setIdleEvents(int idleEvents) { this.idleEvents = idleEvents; }
-    public void setRushedAnswers(int rushedAnswers) { this.rushedAnswers = rushedAnswers; }
+    public void setBestStreak(int bestStreak) { this.bestStreak = bestStreak; }
+    public void setXpEarned(int xpEarned) { this.xpEarned = xpEarned; }
     public void setFinalLevel(int finalLevel) { this.finalLevel = finalLevel; }
+    public void setAvgResponseTime(double avgResponseTime) { this.avgResponseTime = avgResponseTime; }
+    public void setResponseVariability(double responseVariability) { this.responseVariability = responseVariability; }
+    public void setIdleEvents(int idleEvents) { this.idleEvents = idleEvents; }
+    public void setFocusLostEvents(int focusLostEvents) { this.focusLostEvents = focusLostEvents; }
+    public void setImpulsiveAnswers(int impulsiveAnswers) { this.impulsiveAnswers = impulsiveAnswers; }
+    public void setSlowAnswers(int slowAnswers) { this.slowAnswers = slowAnswers; }
+    public void setTimeouts(int timeouts) { this.timeouts = timeouts; }
+    public void setEarlyAccuracy(double earlyAccuracy) { this.earlyAccuracy = earlyAccuracy; }
+    public void setLateAccuracy(double lateAccuracy) { this.lateAccuracy = lateAccuracy; }
+    public void setFocusScore(int focusScore) { this.focusScore = focusScore; }
 }

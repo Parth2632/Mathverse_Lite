@@ -16,14 +16,20 @@ import javafx.stage.Stage;
 public class MainApp extends Application {
 
     private final ApiClient api = new ApiClient();
+    private Stage stage;
     private Scene scene;
     private BaseScreen currentScreen;
     private UserInfo currentUser;
 
     @Override
     public void start(Stage stage) {
-        scene = new Scene(new StackPane(), 900, 650);
+        this.stage = stage;
+        scene = new Scene(new StackPane(), 1120, 780);
+        // Load our CSS file from src/main/resources/styles.css
+        scene.getStylesheets().add(MainApp.class.getResource("/styles.css").toExternalForm());
         stage.setTitle("MathVerse Lite");
+        stage.setMinWidth(1000);
+        stage.setMinHeight(740);
         stage.setScene(scene);
         showScreen(new LoginScreen(this));
         stage.show();
@@ -44,6 +50,7 @@ public class MainApp extends Application {
     }
 
     public ApiClient getApi() { return api; }
+    public Stage getStage() { return stage; }
     public UserInfo getCurrentUser() { return currentUser; }
     public void setCurrentUser(UserInfo currentUser) { this.currentUser = currentUser; }
 
