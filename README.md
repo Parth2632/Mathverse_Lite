@@ -17,7 +17,12 @@ MathVerse Lite
 - An internet connection the first time, so Maven can download the libraries.
 - **No database to install.** H2 runs inside the backend and saves its data to `backend/data/`.
 
-## How to run (backend FIRST, then frontend)
+## Quick start on Windows (one click)
+
+Double-click **`start-mathverse.bat`**. It opens the backend in one window, waits until it is ready, then opens the app.
+To stop, close the "MathVerse App" window and the "MathVerse Backend" window.
+
+## How to run manually (backend FIRST, then frontend)
 
 **1. Start the backend** (terminal 1):
 
