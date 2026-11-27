@@ -14,6 +14,44 @@ MathVerse Lite
 
 **Is it a real backend?** Yes. All accounts, rounds, XP, badges and topic mastery are stored by the Spring Boot server in an H2 database file (`backend/data/mathverse.mv.db`). The JavaFX app keeps nothing locally; it only talks to the REST API. Anyone can create a new student or parent account from the login screen.
 
+## Screenshots
+
+**Login and sign-up**
+
+<p>
+  <img src="docs/screenshots/01-login.png" width="49%" alt="Login screen">
+  <img src="docs/screenshots/02-signup.png" width="49%" alt="Sign-up screen">
+</p>
+
+**Student home:** rank, XP progress, badges and the BKT skill map.
+
+<img src="docs/screenshots/03-home.png" width="80%" alt="Student home screen">
+
+**The game:** one question at a time, lives, a timer bar, streak and XP, power-ups, and instant feedback.
+
+<p>
+  <img src="docs/screenshots/04a-quiz-question.png" width="49%" alt="Quiz question">
+  <img src="docs/screenshots/04b-quiz-correct-answer.png" width="49%" alt="Correct answer feedback">
+</p>
+
+**End of a round:** stars, XP, badges, the focus score with its five parts and confidence, and a 7-second breathing break.
+
+<img src="docs/screenshots/05-result-and-breathing-break.png" width="80%" alt="Round results and breathing break">
+
+**Parent dashboard:** overall attention score and a summary that combines gameplay, webcam and BKT, plus the settings.
+
+<img src="docs/screenshots/06-parent-dashboard-summary.png" width="80%" alt="Parent dashboard summary and settings">
+
+**Question by question:** seconds per question (green = correct, red = wrong), with eyes on screen % and BKT mastery %. In this round, attention dipped on Q4 and Q7.
+
+<img src="docs/screenshots/07-parent-dashboard-question-charts.png" width="80%" alt="Question-by-question charts">
+
+**Attention profile** (behaviour + webcam) and the focus/accuracy trend across rounds.
+
+<img src="docs/screenshots/08-parent-dashboard-profile-and-skills.png" width="80%" alt="Attention profile and trend chart">
+
+<sub>The screenshots were taken with a test account (`riya`) on a temporary database, with simulated rounds.</sub>
+
 ## Prerequisites
 
 - **JDK 17 or newer** (`java -version`)
