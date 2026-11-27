@@ -8,6 +8,7 @@ import com.mathverse.client.logic.QuizSession;
 import com.mathverse.client.model.QuestionData;
 import com.mathverse.client.model.SaveResult;
 import com.mathverse.client.model.SessionResultData;
+import com.mathverse.client.model.SettingsData;
 import javafx.animation.KeyFrame;
 import javafx.animation.KeyValue;
 import javafx.animation.PauseTransition;
@@ -52,12 +53,13 @@ import java.util.List;
  */
 public class QuizScreen extends BaseScreen {
 
-    private static final int SECONDS_PER_QUESTION = 30;
     private static final int IDLE_SECONDS = 12;
     private static final String[] LETTERS = {"A", "B", "C", "D"};
     private static final String[] PRAISE = {"Correct!", "Awesome!", "Nailed it!", "Brilliant!", "Super!"};
 
-    private final QuizSession session = new QuizSession();
+    private final QuizSession session;
+    private final int secondsPerQuestion;  // 0 = no timer (parent setting)
+    private final boolean useCamera;       // parent allowed it AND the child agreed
     private QuestionData question;
     private long questionShownAt;
     private boolean locked = true; // true = answers are ignored (between questions)
@@ -86,8 +88,12 @@ public class QuizScreen extends BaseScreen {
     private int tooCloseSeen = 0;
     private Label cameraLabel;
 
-    public QuizScreen(MainApp app) {
+    public QuizScreen(MainApp app, boolean useCamera) {
         super(app, null);
+        SettingsData settings = app.getCurrentUser().getSettings();
+        this.session = new QuizSession(settings.getQuestionsPerRound());
+        this.secondsPerQuestion = settings.getTimerSeconds();
+        this.useCamera = useCamera;
     }
 
     @Override
@@ -160,7 +166,13 @@ public class QuizScreen extends BaseScreen {
 
         setUpIdleDetection();
         setUpWindowFocusTracking();
-        setUpWebcam();
+        if (useCamera) {
+            setUpWebcam(); // the camera is only switched on with permission
+        }
+        if (secondsPerQuestion == 0) {
+            timerBar.setVisible(false); // parent turned the timer off
+            timerBar.setManaged(false);
+        }
         updateHud();
         loadNextQuestion();
 
@@ -294,9 +306,12 @@ public class QuizScreen extends BaseScreen {
         if (questionTimer != null) {
             questionTimer.stop();
         }
+        if (secondsPerQuestion == 0) {
+            return; // no timer
+        }
         timeLeft.set(1.0);
         questionTimer = new Timeline(
-                new KeyFrame(Duration.seconds(SECONDS_PER_QUESTION), new KeyValue(timeLeft, 0.0)));
+                new KeyFrame(Duration.seconds(secondsPerQuestion), new KeyValue(timeLeft, 0.0)));
         questionTimer.setOnFinished(event -> onTimeUp());
         questionTimer.play();
     }
@@ -372,7 +387,7 @@ public class QuizScreen extends BaseScreen {
             return;
         }
         locked = true;
-        session.recordTimeout(question.getTopic(), SECONDS_PER_QUESTION * 1000L, webcam.getQuestionLookingPercent());
+        session.recordTimeout(question.getTopic(), secondsPerQuestion * 1000L, webcam.getQuestionLookingPercent());
         optionButtons[question.getCorrectIndex()].getStyleClass().add("correct");
         SoundPlayer.wrong();
         showMessage("Time's up! The answer is " + question.getCorrectAnswer() + ".");
@@ -476,8 +491,8 @@ public class QuizScreen extends BaseScreen {
         }
         // While a question is open it is number answered+1; after answering we keep showing the same number.
         int number = locked ? session.getAnsweredCount() : session.getAnsweredCount() + 1;
-        number = Math.max(1, Math.min(number, QuizSession.QUESTIONS_PER_ROUND));
-        progressLabel.setText("Question " + number + " / " + QuizSession.QUESTIONS_PER_ROUND);
+        number = Math.max(1, Math.min(number, session.getQuestionsPerRound()));
+        progressLabel.setText("Question " + number + " / " + session.getQuestionsPerRound());
         streakLabel.setText("Streak " + session.getStreak()
                 + (session.getMultiplier() > 1 ? "  (x" + session.getMultiplier() + ")" : ""));
         xpLabel.setText(session.getXp() + " XP");
@@ -494,8 +509,10 @@ public class QuizScreen extends BaseScreen {
             questionTimer.stop();
         }
         idleTimer.stop();
-        webcamCheck.stop();
-        webcam.stop();
+        if (useCamera) {
+            webcamCheck.stop();
+            webcam.stop(); // tells the helper to switch the camera off
+        }
         app.getStage().focusedProperty().removeListener(windowFocusListener);
     }
 

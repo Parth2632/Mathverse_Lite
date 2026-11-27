@@ -5,6 +5,7 @@ import com.mathverse.client.model.AttentionProfileData;
 import com.mathverse.client.model.DashboardData;
 import com.mathverse.client.model.QuestionResultData;
 import com.mathverse.client.model.SessionResultData;
+import com.mathverse.client.model.SettingsData;
 import com.mathverse.client.model.TopicMasteryData;
 import javafx.application.Platform;
 import javafx.geometry.Pos;
@@ -15,6 +16,8 @@ import javafx.scene.chart.NumberAxis;
 import javafx.scene.chart.StackedBarChart;
 import javafx.scene.chart.XYChart;
 import javafx.scene.control.Button;
+import javafx.scene.control.CheckBox;
+import javafx.scene.control.ChoiceBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ProgressBar;
 import javafx.scene.control.ScrollPane;
@@ -53,6 +56,10 @@ public class DashboardScreen extends BaseScreen {
     private Label questionTitle;
     private StackedBarChart<String, Number> timeChart;
     private LineChart<String, Number> questionChart;
+    private CheckBox cameraBox;
+    private ChoiceBox<Integer> roundBox;
+    private ChoiceBox<String> timerBox;
+    private Label settingsStatus;
 
     public DashboardScreen(MainApp app) {
         super(app, "Parent dashboard");
@@ -91,6 +98,22 @@ public class DashboardScreen extends BaseScreen {
         HBox summaryRow = new HBox(24, scoreBox, summaryText);
         VBox summaryCard = new VBox(10, makeLabel("Attention summary", "section-title"), summaryRow);
         summaryCard.getStyleClass().add("card");
+
+        // ----- settings for the child (chosen by the parent) -----
+        cameraBox = new CheckBox("Allow the focus camera (MediaPipe). Your child is also asked before each round.");
+        roundBox = new ChoiceBox<>();
+        roundBox.getItems().addAll(5, 10, 15);
+        timerBox = new ChoiceBox<>();
+        timerBox.getItems().addAll("Off", "20 s", "30 s", "45 s", "60 s");
+        Button saveSettings = makeButton("Save settings", "big-button");
+        saveSettings.setOnAction(event -> saveSettings());
+        settingsStatus = makeLabel("", "small-text");
+        HBox settingsRow = new HBox(14, makeLabel("Questions per round", "insight"), roundBox,
+                makeLabel("Time per question", "insight"), timerBox, saveSettings, settingsStatus);
+        settingsRow.setAlignment(Pos.CENTER_LEFT);
+        VBox settingsCard = new VBox(10, makeLabel("Settings", "section-title"), cameraBox, settingsRow,
+                makeLabel("Turning the timer off can help children who feel stressed by time limits.", "small-text"));
+        settingsCard.getStyleClass().add("card");
 
         // ----- one round, question by question -----
         timeChart = new StackedBarChart<>(new CategoryAxis(), new NumberAxis());
@@ -179,8 +202,8 @@ public class DashboardScreen extends BaseScreen {
             }
         });
 
-        VBox content = new VBox(16, headerLabel, summaryCard, summary, questionCard, middle, lower, tableCard,
-                logout);
+        VBox content = new VBox(16, headerLabel, summaryCard, settingsCard, summary, questionCard, middle, lower,
+                tableCard, logout);
         content.setAlignment(Pos.TOP_CENTER);
         content.setFillWidth(true);
 
@@ -188,6 +211,7 @@ public class DashboardScreen extends BaseScreen {
         scroll.setFitToWidth(true);
 
         loadDashboard();
+        loadSettings();
         return scroll;
     }
 
@@ -313,6 +337,50 @@ public class DashboardScreen extends BaseScreen {
 
         // Start at the top of the page (after JavaFX has laid out the new content).
         Platform.runLater(() -> scroll.setVvalue(0));
+    }
+
+    /** Loads the child's settings in the background and shows them in the controls. */
+    private void loadSettings() {
+        Long studentId = app.getCurrentUser().getLinkedStudentId();
+        if (studentId == null) {
+            return;
+        }
+        Thread loader = new Thread(() -> {
+            SettingsData settings = app.getApi().getSettings(studentId);
+            Platform.runLater(() -> {
+                if (settings == null) {
+                    settingsStatus.setText("Could not load settings.");
+                    return;
+                }
+                cameraBox.setSelected(settings.isCameraAllowed());
+                roundBox.setValue(settings.getQuestionsPerRound());
+                timerBox.setValue(settings.getTimerSeconds() == 0 ? "Off" : settings.getTimerSeconds() + " s");
+            });
+        });
+        loader.setDaemon(true);
+        loader.start();
+    }
+
+    /** Sends the chosen settings to the server (PUT) on a background thread. */
+    private void saveSettings() {
+        Long studentId = app.getCurrentUser().getLinkedStudentId();
+        if (studentId == null || roundBox.getValue() == null || timerBox.getValue() == null) {
+            return;
+        }
+        SettingsData settings = new SettingsData();
+        settings.setCameraAllowed(cameraBox.isSelected());
+        settings.setQuestionsPerRound(roundBox.getValue());
+        String timer = timerBox.getValue();
+        settings.setTimerSeconds(timer.equals("Off") ? 0 : Integer.parseInt(timer.replace(" s", "")));
+
+        settingsStatus.setText("Saving...");
+        Thread saver = new Thread(() -> {
+            boolean saved = app.getApi().saveSettings(studentId, settings);
+            Platform.runLater(() -> settingsStatus.setText(saved ? "Saved! Used from the next round."
+                    : "Could not save the settings."));
+        });
+        saver.setDaemon(true);
+        saver.start();
     }
 
     /** Loads the questions of the round the parent clicked, on a background thread. */

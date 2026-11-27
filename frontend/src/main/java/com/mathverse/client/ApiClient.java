@@ -8,6 +8,7 @@ import com.mathverse.client.model.QuestionData;
 import com.mathverse.client.model.QuestionResultData;
 import com.mathverse.client.model.SaveResult;
 import com.mathverse.client.model.SessionResultData;
+import com.mathverse.client.model.SettingsData;
 import com.mathverse.client.model.TopicMasteryData;
 import com.mathverse.client.model.UserInfo;
 import javafx.application.Platform;
@@ -156,6 +157,34 @@ public class ApiClient {
         } catch (IOException | InterruptedException e) {
             showServerDownAlert();
             return null;
+        }
+    }
+
+    /** GET /api/students/{id}/settings, or null. */
+    public SettingsData getSettings(Long studentId) {
+        try {
+            HttpResponse<String> response = get("/students/" + studentId + "/settings");
+            if (response.statusCode() == 200) {
+                return mapper.readValue(response.body(), SettingsData.class);
+            }
+            return null;
+        } catch (IOException | InterruptedException e) {
+            showServerDownAlert();
+            return null;
+        }
+    }
+
+    /** PUT /api/students/{id}/settings. Returns true if the server saved them. */
+    public boolean saveSettings(Long studentId, SettingsData settings) {
+        try {
+            HttpRequest request = HttpRequest.newBuilder(URI.create(BASE_URL + "/students/" + studentId + "/settings"))
+                    .header("Content-Type", "application/json")
+                    .PUT(HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(settings)))
+                    .build();
+            return http.send(request, HttpResponse.BodyHandlers.ofString()).statusCode() == 200;
+        } catch (IOException | InterruptedException e) {
+            showServerDownAlert();
+            return false;
         }
     }
 

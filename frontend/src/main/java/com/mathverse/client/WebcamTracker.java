@@ -26,7 +26,8 @@ import java.time.Duration;
  */
 public class WebcamTracker {
 
-    private static final String STATUS_URL = "http://localhost:5050/status";
+    private static final String HELPER_URL = "http://localhost:5050";
+    private static final String STATUS_URL = HELPER_URL + "/status";
     private static final long LOOK_AWAY_MS = 2000;
     private static final long TOO_CLOSE_MS = 3000;
     private static final long POLL_MS = 400;
@@ -56,9 +57,11 @@ public class WebcamTracker {
     private long closeSince = 0;
     private boolean closeCounted = false;
 
+    /** Asks the helper to switch the camera ON, then keeps reading its status. */
     public void start() {
         running = true;
         Thread thread = new Thread(() -> {
+            sendCommand("/start");
             while (running) {
                 update(fetch());
                 try {
@@ -72,8 +75,24 @@ public class WebcamTracker {
         thread.start();
     }
 
+    /** Stops reading and asks the helper to switch the camera OFF (the camera light goes out). */
     public void stop() {
         running = false;
+        Thread thread = new Thread(() -> sendCommand("/stop"));
+        thread.setDaemon(true);
+        thread.start();
+    }
+
+    private void sendCommand(String path) {
+        try {
+            HttpRequest request = HttpRequest.newBuilder(URI.create(HELPER_URL + path))
+                    .timeout(Duration.ofMillis(500))
+                    .POST(HttpRequest.BodyPublishers.noBody())
+                    .build();
+            http.send(request, HttpResponse.BodyHandlers.discarding());
+        } catch (Exception e) {
+            // helper not running: nothing to switch
+        }
     }
 
     private JsonNode fetch() {
@@ -83,7 +102,6 @@ public class WebcamTracker {
                     .GET()
                     .build();
             HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());
-            everConnected = true;
             return mapper.readTree(response.body());
         } catch (Exception e) {
             return null; // helper not running: that is fine
@@ -91,10 +109,13 @@ public class WebcamTracker {
     }
 
     private void update(JsonNode json) {
-        if (json == null) {
+        String helperState = json == null ? "OFF" : json.path("state").asText("OFF");
+        // PAUSED = camera still switching on, NO_CAMERA = no webcam: treat both as "off".
+        if (json == null || helperState.equals("PAUSED") || helperState.equals("NO_CAMERA")) {
             state = "OFF";
             return;
         }
+        everConnected = true; // the camera really is analysing this round
         if (atStart == null) {
             atStart = json; // first answer of this round = starting point for the counters
         }

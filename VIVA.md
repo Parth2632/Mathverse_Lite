@@ -3,7 +3,7 @@
 ## Overview
 
 ### 1. What does the project do?
-It is a maths game for grade 6–7 students with attention difficulties. Each round has 10 multiple-choice questions with lives, a timer, XP, ranks, badges and power-ups. While the child plays, the game measures attention signals. A parent dashboard turns them into a focus score, an attention profile, a trend chart and plain-language insights.
+It is a maths game for grade 6–7 students with attention difficulties. Each round has 5, 10 or 15 multiple-choice questions (parent setting) with lives, an optional timer, XP, ranks, badges and power-ups. While the child plays, the game measures attention signals. A parent dashboard turns them into a focus score, an attention profile, a trend chart and plain-language insights.
 
 ### 2. Does it detect ADHD?
 **No, and no app can.** ADHD is diagnosed by professionals using interviews, rating scales and history. Our app measures *behaviour patterns during practice* (idle time, impulsive answers, inconsistent speed, accuracy dropping) that are similar to what clinical attention tests measure. We call them "possible distraction" or "attention patterns". The dashboard says clearly that it is not a diagnosis and suggests talking to a doctor if concerns persist.
@@ -196,7 +196,7 @@ Parents link to a child by typing the child's username, so two accounts with the
 When a parent signs up, the server looks up the child's username, checks that it is a STUDENT, and stores the child's id in the parent's `linkedStudentId` column. When the parent logs in, `DashboardScreen` calls `GET /api/students/{linkedStudentId}/dashboard`. Limitations: one child per parent, and anyone who knows a child's username could link to it. A real app would use an invite code or the child's approval, plus proper authentication on every request.
 
 ### Bonus: Is the login secure? Can the XP be cheated?
-Passwords are plain text only for simplicity (a comment says so); a real app would hash them with BCrypt and use Spring Security with tokens. XP is calculated on the client, so the server checks it is between 0 and 100 per question. A real app would calculate the XP on the server from the individual answers.
+Passwords are now **hashed with BCrypt** (see Q45). What is still simplified: there are no login tokens, so the server doesn't check who is calling each endpoint. A real app would add Spring Security with sessions or JWT. XP is calculated on the client, so the server only checks it is between 0 and 100 per question; a real app would calculate it on the server from the individual answers.
 
 ## Plausibility: what BKT and MediaPipe really calculate
 
@@ -245,3 +245,32 @@ We could, but it would make the app weaker:
 - BKT measures **knowledge**, not attention, so on its own it can't say anything about focus.
 
 The better design is the one we have: keep all signals, but give the parent **one score and one summary** instead of many separate numbers.
+
+## Security, consent and testing
+
+### 45. How are passwords stored?
+As **BCrypt hashes**. `PasswordConfig` creates one `BCryptPasswordEncoder` bean (`@Configuration` + `@Bean`), and `AuthService` gets it by constructor injection:
+- `register()` saves `passwordEncoder.encode(password)`;
+- `login()` uses `passwordEncoder.matches(typed, storedHash)`.
+
+BCrypt is **one-way** (the password can't be calculated back from the hash). It adds a random **salt**, so the same password gives different hashes, and it is deliberately **slow**, which makes guessing millions of passwords impractical. Accounts created before hashing still had plain text, so `login()` checks for that and replaces it with a hash after a successful login ("upgrade on login"), and nobody lost their account. We added only the small `spring-security-crypto` library, not full Spring Security.
+
+### 46. How do you get consent for the webcam?
+Two levels:
+1. **The parent:** `cameraAllowed` is a setting that is **off by default** and changed in the dashboard (`PUT /api/students/{id}/settings`).
+2. **The child:** before each round, `MainApp.startRound()` asks *"Can the focus camera watch this round?"*, and the child can choose *"Play without camera"*.
+
+Only if both say yes does `WebcamTracker` send `POST /start` to the Python helper. The helper keeps the **camera physically off** (light off, state PAUSED) until then. It switches off on `POST /stop` at the end of the round, or after 10 seconds without requests (if the game crashes). The home screen tells the child whether the camera is allowed. This matters because the users are children and the data is about their behaviour.
+
+### 47. What settings can the parent change, and why these?
+Camera on/off, questions per round (5/10/15) and time per question (off/20/30/45/60 s). Shorter rounds and no time pressure are common adjustments for children with attention difficulties. `SettingsService` only accepts these values (anything else gives 400). The student gets the settings with their login, and `startRound()` fetches the newest ones before each round. New `User` columns use wrapper types (`Boolean`, `Integer`) because existing rows contain NULL; the getters turn NULL into the default.
+
+### 48. How did you test the project?
+28 automated **JUnit 5** tests (`mvnw test`):
+- **Unit tests:** BKT formula, question generators (4,200 random questions), focus score, summary, game rules.
+- **Integration tests** (`@SpringBootTest`): sign-up, login, hashing, settings. These use a temporary in-memory H2 database (`src/test/resources/application.properties`), so real data is never touched.
+
+Tests use `assertEquals`, `assertTrue` and `assertThrows` (for example the checked `PowerUpUnavailableException`). We also checked all the screens and the REST endpoints with curl. In tests, `@Autowired` on fields is normal; the application itself uses constructor injection.
+
+### 49. What is the difference between a unit test and an integration test here?
+A **unit test** checks one class alone, quickly and without Spring or a database: `BktServiceTest`, `QuizSessionTest`, `QuestionTest`, `AttentionAndSummaryTest`. An **integration test** starts the real Spring application and database and checks that the pieces work together: `AuthServiceTest` goes service → repository → H2 database → BCrypt.

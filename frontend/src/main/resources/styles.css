@@ -299,3 +299,12 @@
 /* per-question bar chart: series 0 = correct (green), series 1 = wrong (red) */
 .chart-bar.default-color0, .bar-legend-symbol.default-color0 { -fx-bar-fill: #22c55e; -fx-background-color: #22c55e; }
 .chart-bar.default-color1, .bar-legend-symbol.default-color1 { -fx-bar-fill: #ef4444; -fx-background-color: #ef4444; }
+
+/* settings controls on the dark dashboard */
+.check-box { -fx-text-fill: #f3f0f5; -fx-font-size: 15px; }
+.check-box .box { -fx-background-color: #120d14; -fx-border-color: #4a3a46; -fx-border-radius: 4; }
+.check-box:selected .mark { -fx-background-color: white; }
+.check-box:selected .box { -fx-background-color: #e5322d; }
+.choice-box { -fx-background-color: #120d14; -fx-border-color: #4a3a46; -fx-border-radius: 8; -fx-background-radius: 8; }
+.choice-box > .label { -fx-text-fill: #f3f0f5; }
+.choice-box > .open-button > .arrow { -fx-background-color: #f3f0f5; }

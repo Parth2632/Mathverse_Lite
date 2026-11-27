@@ -29,7 +29,11 @@ To stop, close the "MathVerse App", "MathVerse Backend" and webcam windows (pres
 ### Optional: webcam attention tracker (MediaPipe)
 
 Needs **Python 3.10+**. Run **`setup-tracker.bat`** once: it creates `attention-tracker/.venv` and installs MediaPipe and OpenCV.
-After that, `start-mathverse.bat` also starts the tracker, and the game shows "● Camera: focused / look here!".
+After that, `start-mathverse.bat` also starts the tracker. **The camera stays OFF** (light off) until a round starts **and** both of these are true:
+1. the parent ticked *"Allow the focus camera"* in the dashboard's Settings card;
+2. the child clicked *"OK, use the camera"* when asked before the round.
+
+The camera switches off again when the round ends, or on its own if the game stops asking for 10 seconds. During a round the game shows "● Focused / Eyes wandering / ...".
 Without it the game works exactly the same; the camera indicator just says "Camera: off".
 
 Manual start: `cd attention-tracker` then `.venv\Scripts\python tracker.py` (add `--no-preview` to hide the camera window).
@@ -66,9 +70,9 @@ A student plays and sees their own rank, badges and skill map. A parent sees the
 ## The game
 
 - **Dark comic-book style:** a dark background with a red glow and halftone dots, "Bangers" comic lettering for headings (a free font, SIL Open Font License, in `frontend/src/main/resources/fonts`), a white speech-bubble question card, and tilted "POW"-style banners. Numbers use the clear Impact font, because Bangers' "7" looks like a "1".
-- **10 multiple-choice questions** per round across 7 grade 6–7 topics: integers, fractions, decimals, percentages, BODMAS, simple equations, HCF/LCM. Each topic has 3 difficulty levels.
+- **5, 10 or 15 multiple-choice questions** per round (parent setting, default 10) across 7 grade 6–7 topics: integers, fractions, decimals, percentages, BODMAS, simple equations, HCF/LCM. Each topic has 3 difficulty levels.
 - The wrong options are **common mistakes** (e.g. adding both the tops and the bottoms of fractions, or working BODMAS left to right).
-- **3 lives** (hearts) and a **30-second timer bar** per question that turns green → orange → red.
+- **3 lives** (hearts) and a **timer bar** per question that turns green → orange → red. The parent picks 20/30/45/60 seconds or **no timer** (default 30).
 - **Adaptive difficulty (a rule, not ML):** 3 correct in a row → level up; 2 wrong in a row → level down.
 - **XP:** 10/15/20 per correct answer at level 1/2/3, multiplied by the streak (×2 from 3 in a row, ×3 from 6). +5 if answered in under 10 s, half if a hint was used.
 - **Ranks:** Rookie → Explorer (150 XP) → Problem Solver (500) → Math Ninja (1200) → Math Wizard (2500).
@@ -152,7 +156,8 @@ You can look inside the database at `http://localhost:8080/h2-console` (JDBC URL
 
 ## Security note
 
-Passwords are stored as plain text **only to keep the project simple**. A real app would hash them (BCrypt) and use Spring Security.
+Passwords are stored as **BCrypt hashes** (Spring's `spring-security-crypto` library; see `PasswordConfig` and `AuthService`). The database never contains a real password. Accounts created before hashing was added still work: their plain-text password is replaced with a hash the first time they log in.
+Still simplified (a real app would add these): there are no login tokens or sessions, so the server does not check *who* is calling each endpoint.
 XP is calculated on the client, so the server only checks that it is within a sensible range.
 
 See **CONCEPTS.md** for where each Java concept is used, and **VIVA.md** for likely examiner questions.
@@ -168,3 +173,34 @@ See **CONCEPTS.md** for where each Java concept is used, and **VIVA.md** for lik
   - BKT mastery % of that question's topic straight after the answer.
 
   Each question is stored as a `QuestionResult` row (`GET /api/sessions/{id}/questions`).
+
+## Parent settings and camera consent
+
+The Settings card on the parent dashboard (`GET/PUT /api/students/{id}/settings`) controls:
+- **Focus camera allowed?** Off by default. Even when it's allowed, the child is asked before each round and can choose *"Play without camera"*.
+- **Questions per round:** 5, 10 or 15.
+- **Time per question:** off, 20, 30, 45 or 60 s.
+
+The child's home screen states honestly whether the camera is allowed.
+
+## Unit tests
+
+```powershell
+cd backend
+.\mvnw test
+```
+
+```powershell
+cd frontend
+.\mvnw test
+```
+
+That runs 28 tests: 19 backend and 9 frontend. The backend tests use a temporary in-memory database, so your real data in `backend/data` is never touched.
+
+| Test class | What it checks |
+|---|---|
+| `BktServiceTest` | The BKT formula gives the worked-example values (0.20 → 0.526 after a correct answer), stays between 0 and 1, and reaches mastery after 6 correct answers in a row |
+| `QuestionTest` | Every topic and level (4,200 random questions) gives 4 different options including the right answer; equations really solve; gcd/lcm/fraction helpers |
+| `AuthServiceTest` | Passwords are hashed; wrong passwords are rejected; usernames are unique ignoring case; parent linking; old plain-text passwords are upgraded; settings default to camera OFF and are validated |
+| `AttentionAndSummaryTest` | Focus score rules; webcam values only count when the camera was used; overall score; BKT explains dips (hard topic vs lost focus) |
+| `QuizSessionTest` (frontend) | Level up/down, lives, round length, XP with streak and speed bonus, impulsive and slow answers, power-ups throwing the checked exception, answers sent in order |

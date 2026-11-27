@@ -122,3 +122,19 @@ Paths are shortened: `backend/.../` = `backend/src/main/java/com/mathverse/`, `f
 | **StackedBarChart** | `DashboardScreen.showQuestions()` | two series: correct / wrong | Each question is put in one series, so the colour shows right or wrong. |
 | **Selection listener** | `DashboardScreen` | `table.getSelectionModel().selectedItemProperty().addListener(...)` | Clicking a round loads its questions on a background thread. |
 | **Images** | `ResultScreen.makeStretchImage()` | `ImageView`, `getResource("/images/...")` | Uses a GIF if one is present, otherwise the PNG with a `RotateTransition` + `ScaleTransition` sway. |
+
+## Security, settings and tests
+
+| Concept | File | Method / place | What to say |
+|---|---|---|---|
+| **@Configuration + @Bean** | `backend/.../config/PasswordConfig.java` | `passwordEncoder()` | We tell Spring how to build a shared object. |
+| **Password hashing** | `AuthService` | `register()`, `passwordMatches()` | BCrypt: one-way, salted, slow. Plain-text passwords are upgraded on login. |
+| **Programming to an interface** | `AuthService` | field `PasswordEncoder` (interface), BCrypt behind it | The hashing algorithm could be swapped without changing the service. |
+| **HTTP PUT** | `SettingsController.update()` | `@PutMapping` | PUT replaces the settings resource. |
+| **Validation with allowed values** | `SettingsService` | `ALLOWED_ROUND_LENGTHS`, `ALLOWED_TIMERS` (`List.of`) | Anything else gives 400. |
+| **Wrapper types for new columns** | `User.cameraAllowed` etc. | `Boolean` / `Integer` + defaulting getters | Existing rows hold NULL after the column is added. |
+| **Consent with a dialog** | `MainApp.startRound()` | `Alert` with two `ButtonType`s, `Optional<ButtonType>` | The child's yes/no. |
+| **Constructor overloading** | `QuizSession()` / `QuizSession(int)` | `this(DEFAULT_QUESTIONS)` | One constructor calls the other. |
+| **Unit tests** | `backend/src/test/...`, `frontend/src/test/...` | `@Test`, `assertEquals`, `assertThrows` | Run with `mvnw test`. |
+| **Integration test** | `AuthServiceTest` | `@SpringBootTest` + in-memory H2 | Real services and database working together. |
+| **Method reference** | `QuizSessionTest` | `assertThrows(..., s::useHint)` | A short way to pass a method as a lambda. |

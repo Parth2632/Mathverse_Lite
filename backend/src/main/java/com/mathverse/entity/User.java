@@ -36,8 +36,7 @@ public class User {
     @Column(unique = true, nullable = false)
     private String username;
 
-    // NOTE: plain text only to keep the project simple.
-    // A real app would HASH passwords (e.g. BCrypt) and use Spring Security.
+    // The BCrypt HASH of the password (see AuthService / PasswordConfig), never the password itself.
     private String password;
 
     // @Enumerated(STRING) = store the enum as text ("STUDENT") instead of a number.
@@ -55,6 +54,13 @@ public class User {
     @ElementCollection(fetch = FetchType.EAGER)
     @Enumerated(EnumType.STRING)
     private Set<Badge> badges = new HashSet<>();
+
+    // ----- settings chosen by the parent (students only) -----
+    // Wrapper types (Boolean/Integer) because accounts created before these columns existed hold NULL;
+    // the getters below turn NULL into the default value.
+    private Boolean cameraAllowed;      // may the webcam focus tracker be used? (default: no)
+    private Integer questionsPerRound;  // 5, 10 or 15 (default 10)
+    private Integer timerSeconds;       // seconds per question, 0 = no timer (default 30)
 
     // JPA needs an empty constructor to create objects when reading rows.
     public User() {
@@ -74,6 +80,12 @@ public class User {
     public Long getLinkedStudentId() { return linkedStudentId; }
     public int getXp() { return xp; }
     public Set<Badge> getBadges() { return badges; }
+    public boolean isCameraAllowed() { return cameraAllowed != null && cameraAllowed; }
+    public int getQuestionsPerRound() { return questionsPerRound == null ? 10 : questionsPerRound; }
+    public int getTimerSeconds() { return timerSeconds == null ? 30 : timerSeconds; }
+    public void setCameraAllowed(boolean cameraAllowed) { this.cameraAllowed = cameraAllowed; }
+    public void setQuestionsPerRound(int questionsPerRound) { this.questionsPerRound = questionsPerRound; }
+    public void setTimerSeconds(int timerSeconds) { this.timerSeconds = timerSeconds; }
 
     public void setId(Long id) { this.id = id; }
     public void setUsername(String username) { this.username = username; }

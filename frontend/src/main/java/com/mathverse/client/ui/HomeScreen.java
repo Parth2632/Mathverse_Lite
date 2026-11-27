@@ -3,6 +3,7 @@ package com.mathverse.client.ui;
 import com.mathverse.client.MainApp;
 import com.mathverse.client.logic.QuizSession;
 import com.mathverse.client.model.BadgeInfo;
+import com.mathverse.client.model.SettingsData;
 import com.mathverse.client.model.TopicMasteryData;
 import com.mathverse.client.model.UserInfo;
 import javafx.animation.ScaleTransition;
@@ -55,11 +56,17 @@ public class HomeScreen extends BaseScreen {
         // ----- play -----
         Button playButton = makeButton("PLAY", "big-button");
         playButton.getStyleClass().add("play-button");
-        playButton.setOnAction(event -> app.showScreen(new QuizScreen(app)));
+        playButton.setOnAction(event -> app.startRound()); // asks about the camera first, if allowed
         playPulse = Effects.pulse(playButton);
-        Label rules = makeLabel(QuizSession.QUESTIONS_PER_ROUND + " questions  •  " + QuizSession.START_LIVES
-                + " lives  •  1 x 50-50  •  2 x Hint  •  keys 1-4 work too", "small-text");
-        VBox playBox = new VBox(14, playButton, rules);
+        SettingsData settings = user.getSettings();
+        String timer = settings.getTimerSeconds() == 0 ? "no timer" : settings.getTimerSeconds() + " s each";
+        Label rules = makeLabel(settings.getQuestionsPerRound() + " questions  •  " + QuizSession.START_LIVES
+                + " lives  •  " + timer + "  •  keys 1-4 work too", "small-text");
+        // Tell the child honestly whether the focus camera may be used.
+        Label camera = makeLabel(settings.isCameraAllowed()
+                ? "Focus camera: allowed by your parent (you'll be asked before each round)"
+                : "Focus camera: off", "small-text");
+        VBox playBox = new VBox(10, playButton, rules, camera);
         playBox.setAlignment(Pos.CENTER);
 
         HBox top = new HBox(40, rankCard, playBox);

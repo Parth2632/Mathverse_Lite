@@ -9,6 +9,7 @@ import com.mathverse.repository.UserRepository;
 import com.mathverse.service.AttentionService;
 import com.mathverse.service.BktService;
 import org.springframework.boot.CommandLineRunner;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
@@ -29,15 +30,18 @@ public class DataSeeder implements CommandLineRunner {
     private final SessionResultRepository sessionResultRepository;
     private final AttentionService attentionService;
     private final BktService bktService;
+    private final PasswordEncoder passwordEncoder;
 
     // Constructor injection: Spring sees this constructor and passes in the beans.
     // With only one constructor, @Autowired is not needed.
     public DataSeeder(UserRepository userRepository, SessionResultRepository sessionResultRepository,
-                      AttentionService attentionService, BktService bktService) {
+                      AttentionService attentionService, BktService bktService,
+                      PasswordEncoder passwordEncoder) {
         this.userRepository = userRepository;
         this.sessionResultRepository = sessionResultRepository;
         this.attentionService = attentionService;
         this.bktService = bktService;
+        this.passwordEncoder = passwordEncoder;
     }
 
     // run() is called automatically by Spring Boot once the app has started.
@@ -47,13 +51,13 @@ public class DataSeeder implements CommandLineRunner {
             return; // data already exists (the H2 file keeps it between restarts)
         }
 
-        User student = new User("alex", "1234", Role.STUDENT, null);
+        User student = new User("alex", passwordEncoder.encode("1234"), Role.STUDENT, null);
         student.setXp(560);
         student.getBadges().add(Badge.FIRST_STEPS);
         student.getBadges().add(Badge.HOT_STREAK);
         student.getBadges().add(Badge.DEDICATED);
         student = userRepository.save(student);
-        userRepository.save(new User("parent", "1234", Role.PARENT, student.getId()));
+        userRepository.save(new User("parent", passwordEncoder.encode("1234"), Role.PARENT, student.getId()));
 
         Long id = student.getId();
         // daysAgo, score, avgMs, variability, idle, switches, impulsive, slow, timeouts, early%, late%, streak, xp, level

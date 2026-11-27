@@ -10,6 +10,10 @@ From these we report:
   tooClose   the face is very close to the screen
   counters   blinks, yawns, drowsy events (eyes closed 1.5 s+), movement (for restlessness)
 
+CONSENT: the camera is OFF until the game sends POST /start (only when the parent allowed the
+camera AND the child said OK). POST /stop, or no request for 10 seconds, switches it off again.
+While it is off the camera light is off and the state is PAUSED.
+
 The Java game asks  http://localhost:5050/status  a few times per second.
 The game works normally if this helper is not running.
 
@@ -64,10 +68,24 @@ status = {
     "yaw": 0.0, "pitch": 0.0, "gaze": "",
 }
 status_lock = threading.Lock()   # the web server thread and the camera loop share "status"
+control = {"active": False, "last_request": 0.0}   # set by POST /start and /stop
+AUTO_STOP_S = 10   # no request from the game for this long (e.g. it crashed) -> switch the camera off
 
 
 class StatusHandler(BaseHTTPRequestHandler):
     """Tiny web server: GET /status returns the latest values as JSON."""
+
+    def do_POST(self):
+        """POST /start switches the camera on, POST /stop switches it off."""
+        if self.path not in ("/start", "/stop"):
+            self.send_response(404)
+            self.end_headers()
+            return
+        with status_lock:
+            control["active"] = self.path == "/start"
+            control["last_request"] = time.monotonic()
+        self.send_response(200)
+        self.end_headers()
 
     def do_GET(self):
         if self.path != "/status":
@@ -75,6 +93,7 @@ class StatusHandler(BaseHTTPRequestHandler):
             self.end_headers()
             return
         with status_lock:
+            control["last_request"] = time.monotonic()
             body = json.dumps(status).encode("utf-8")
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
@@ -143,25 +162,49 @@ def main():
     threading.Thread(target=server.serve_forever, daemon=True).start()
     print(f"Webcam tracker running. The game reads http://localhost:{PORT}/status")
 
-    camera = cv2.VideoCapture(args.camera, cv2.CAP_DSHOW if os.name == "nt" else cv2.CAP_ANY)
-    if not camera.isOpened():
-        print("No webcam found. The game will work without it.")
-        with status_lock:
-            status["state"] = "NO_CAMERA"
-        server.shutdown()
-        return
+    print("The camera stays OFF until the game asks for it (parent allowed + child agreed).")
+    with status_lock:
+        status["state"] = "PAUSED"
 
-    base = Baseline()
-    smooth = {"yaw": 0.0, "pitch": 0.0, "side": 0.0, "up": 0.0, "down": 0.0}
-    closed_since = None        # when the eyes closed
-    drowsy_counted = False
-    jaw_since = None           # when the mouth opened wide
-    yawn_counted = False
-    last_sample_time = 0.0
-    last_nose = None
+    camera = None
     start = time.monotonic()
 
     while True:
+        # ----- consent: only use the camera while the game has switched it on -----
+        with status_lock:
+            if control["active"] and time.monotonic() - control["last_request"] > AUTO_STOP_S:
+                control["active"] = False   # the game stopped asking: switch off for safety
+            active = control["active"]
+        if not active:
+            if camera is not None:
+                camera.release()            # the camera light goes off
+                camera = None
+                cv2.destroyAllWindows()
+                print("Camera off.")
+            with status_lock:
+                status["state"] = "PAUSED"
+            time.sleep(0.2)
+            continue
+        if camera is None:
+            camera = cv2.VideoCapture(args.camera, cv2.CAP_DSHOW if os.name == "nt" else cv2.CAP_ANY)
+            if not camera.isOpened():
+                print("No webcam found. The game will work without it.")
+                camera = None
+                with status_lock:
+                    status["state"] = "NO_CAMERA"
+                    control["active"] = False
+                continue
+            print("Camera on (round started).")
+            # every time the camera starts, calibrate again for whoever is sitting there
+            base = Baseline()
+            smooth = {"yaw": 0.0, "pitch": 0.0, "side": 0.0, "up": 0.0, "down": 0.0}
+            closed_since = None        # when the eyes closed
+            drowsy_counted = False
+            jaw_since = None           # when the mouth opened wide
+            yawn_counted = False
+            last_sample_time = 0.0
+            last_nose = None
+
         ok, frame = camera.read()
         if not ok:
             time.sleep(0.05)
@@ -259,7 +302,8 @@ def main():
             if cv2.waitKey(1) & 0xFF in (ord("q"), ord("Q")):
                 break
 
-    camera.release()
+    if camera is not None:
+        camera.release()
     cv2.destroyAllWindows()
     server.shutdown()
 

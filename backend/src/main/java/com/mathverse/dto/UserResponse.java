@@ -23,6 +23,7 @@ public class UserResponse {
     private final int rankMinXp;      // XP where the current rank starts
     private final Integer nextRankXp; // XP needed for the next rank (null = top rank)
     private final List<BadgeInfo> badges = new ArrayList<>();
+    private final SettingsDto settings;     // the parent's settings (for a parent: their child's are loaded separately)
 
     public UserResponse(User user) {
         this.id = user.getId();
@@ -30,6 +31,7 @@ public class UserResponse {
         this.role = user.getRole().name();
         this.linkedStudentId = user.getLinkedStudentId();
         this.xp = user.getXp();
+        this.settings = new SettingsDto(user);
 
         Rank current = Rank.fromXp(xp);
         this.rank = current.getTitle();
@@ -52,4 +54,5 @@ public class UserResponse {
     public int getRankMinXp() { return rankMinXp; }
     public Integer getNextRankXp() { return nextRankXp; }
     public List<BadgeInfo> getBadges() { return badges; }
+    public SettingsDto getSettings() { return settings; }
 }

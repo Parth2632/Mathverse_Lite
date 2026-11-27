@@ -18,6 +18,7 @@ public class UserInfo {
     private int rankMinXp;
     private Integer nextRankXp;     // null when the top rank is reached
     private List<BadgeInfo> badges = new ArrayList<>();
+    private SettingsData settings = new SettingsData();   // chosen by the parent
 
     public UserInfo() {
     }
@@ -43,6 +44,8 @@ public class UserInfo {
     public int getRankMinXp() { return rankMinXp; }
     public Integer getNextRankXp() { return nextRankXp; }
     public List<BadgeInfo> getBadges() { return badges; }
+    public SettingsData getSettings() { return settings; }
+    public void setSettings(SettingsData settings) { this.settings = settings; }
 
     public void setId(Long id) { this.id = id; }
     public void setUsername(String username) { this.username = username; }

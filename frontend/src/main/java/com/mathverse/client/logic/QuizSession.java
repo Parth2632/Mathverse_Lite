@@ -12,7 +12,7 @@ import java.util.List;
  * simple RULE-BASED logic (not machine learning).
  *
  * Game rules:
- *   - up to 10 questions, 3 lives (a wrong answer or time-out costs a life)
+ *   - 5, 10 or 15 questions (parent setting), 3 lives (a wrong answer or time-out costs a life)
  *   - 3 correct in a row -> level up (max 3);  2 wrong in a row -> level down (min 1)
  *   - XP = 10 / 15 / 20 for level 1 / 2 / 3, times the streak multiplier (x2 from 3, x3 from 6),
  *     +5 for answering in under 10 s, halved if a hint was used
@@ -25,8 +25,10 @@ import java.util.List;
  */
 public class QuizSession {
 
-    public static final int QUESTIONS_PER_ROUND = 10;
+    public static final int DEFAULT_QUESTIONS = 10;
     public static final int START_LIVES = 3;
+
+    private final int questionsPerRound; // 5, 10 or 15 (parent setting)
 
     private final List<Attempt> attempts = new ArrayList<>();
     private int level = 1;
@@ -57,6 +59,14 @@ public class QuizSession {
     private int yawns = 0;
     private int drowsyEvents = 0;
     private int restlessness = 0;   // 0-100
+
+    public QuizSession() {
+        this(DEFAULT_QUESTIONS);
+    }
+
+    public QuizSession(int questionsPerRound) {
+        this.questionsPerRound = questionsPerRound;
+    }
 
     public Attempt recordAnswer(String topic, boolean correct, long responseTimeMs, Double lookingPercent) {
         return record(topic, correct, responseTimeMs, false, lookingPercent);
@@ -178,7 +188,7 @@ public class QuizSession {
     // ----- results -----
 
     public boolean isFinished() {
-        return attempts.size() >= QUESTIONS_PER_ROUND || lives <= 0;
+        return attempts.size() >= questionsPerRound || lives <= 0;
     }
 
     public int getScore() {
@@ -319,6 +329,7 @@ public class QuizSession {
         return 1;
     }
 
+    public int getQuestionsPerRound() { return questionsPerRound; }
     public int getLevel() { return level; }
     public int getLives() { return lives; }
     public int getStreak() { return streak; }

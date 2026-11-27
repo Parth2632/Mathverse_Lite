@@ -166,7 +166,7 @@ public class ResultScreen extends BaseScreen {
         Label countdownLabel = makeLabel(String.valueOf(secondsLeft), "big-number");
 
         Button playAgain = makeButton("Play again", "big-button");
-        playAgain.setOnAction(event -> app.showScreen(new QuizScreen(app)));
+        playAgain.setOnAction(event -> app.startRound());
         Button home = makeButton("Home", "ghost-button");
         home.setOnAction(event -> app.showScreen(new HomeScreen(app)));
         VBox buttons = new VBox(12, playAgain, home);

@@ -1,13 +1,20 @@
 package com.mathverse.client;
 
+import com.mathverse.client.model.SettingsData;
 import com.mathverse.client.model.UserInfo;
+import com.mathverse.client.ui.QuizScreen;
 import com.mathverse.client.ui.BaseScreen;
 import com.mathverse.client.ui.LoginScreen;
 import javafx.application.Application;
 import javafx.scene.Scene;
+import javafx.scene.control.Alert;
+import javafx.scene.control.ButtonBar;
+import javafx.scene.control.ButtonType;
 import javafx.scene.layout.StackPane;
 import javafx.scene.text.Font;
 import javafx.stage.Stage;
+
+import java.util.Optional;
 
 /**
  * Starts the JavaFX desktop app and switches between screens.
@@ -45,6 +52,31 @@ public class MainApp extends Application {
         }
         currentScreen = screen;
         scene.setRoot(screen.createView());
+    }
+
+    /**
+     * Starts a new round. First fetches the parent's newest settings. If the parent allowed the
+     * webcam, the CHILD is asked too (consent from both). The camera is only used if both said yes.
+     */
+    public void startRound() {
+        SettingsData latest = api.getSettings(currentUser.getId());
+        if (latest != null) {
+            currentUser.setSettings(latest);
+        }
+        boolean useCamera = false;
+        if (currentUser.getSettings().isCameraAllowed()) {
+            ButtonType yes = new ButtonType("OK, use the camera", ButtonBar.ButtonData.YES);
+            ButtonType no = new ButtonType("Play without camera", ButtonBar.ButtonData.NO);
+            Alert ask = new Alert(Alert.AlertType.CONFIRMATION,
+                    "Your parent turned on the focus camera. During the round it only checks if you are "
+                            + "looking at the screen. No video is recorded or saved, and the camera "
+                            + "switches off when the round ends.", yes, no);
+            ask.setTitle("Focus camera");
+            ask.setHeaderText("Can the focus camera watch this round?");
+            Optional<ButtonType> answer = ask.showAndWait(); // Optional = "maybe there is an answer"
+            useCamera = answer.isPresent() && answer.get() == yes;
+        }
+        showScreen(new QuizScreen(this, useCamera));
     }
 
     public void logout() {
