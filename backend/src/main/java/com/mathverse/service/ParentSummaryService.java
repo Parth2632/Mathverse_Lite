@@ -52,6 +52,12 @@ public class ParentSummaryService {
         text.append(name).append("'s overall attention score is ").append(score).append("/100 (")
                 .append(label(score)).append(") over the last ").append(rounds)
                 .append(rounds == 1 ? " round." : " rounds.");
+        SessionResult latest = sessions.get(0);
+        if (!latest.isFinishedRound()) {
+            text.append(" The latest round was left early after ").append(latest.getTotal())
+                    .append(latest.getTotal() == 1 ? " question" : " questions")
+                    .append(", so it counts as less evidence.");
+        }
         if (sessions.size() >= 4) {
             double recent = (sessions.get(0).getFocusScore() + sessions.get(1).getFocusScore()) / 2.0;
             double before = (sessions.get(2).getFocusScore() + sessions.get(3).getFocusScore()) / 2.0;

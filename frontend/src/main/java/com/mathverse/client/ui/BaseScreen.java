@@ -42,11 +42,23 @@ public abstract class BaseScreen {
 
     /** Builds the whole screen. Calls the subclass's buildContent() (overriding). */
     public Parent createView() {
+        // Top bar: title in the middle, and (when someone is logged in) who it is + Log out in the corners.
+        StackPane topBar = new StackPane();
         if (title != null) {
             Label titleLabel = makeLabel(title, "title");
-            BorderPane.setAlignment(titleLabel, Pos.CENTER);
-            BorderPane.setMargin(titleLabel, new Insets(0, 0, 12, 0));
-            root.setTop(titleLabel);
+            topBar.getChildren().add(titleLabel);
+        }
+        if (app.getCurrentUser() != null) {
+            Label who = makeLabel("Signed in as " + app.getCurrentUser().getUsername(), "small-text");
+            StackPane.setAlignment(who, Pos.TOP_LEFT);
+            Button logout = makeButton("Log out", "ghost-button");
+            logout.setOnAction(event -> app.logout()); // MainApp saves an unfinished round first
+            StackPane.setAlignment(logout, Pos.TOP_RIGHT);
+            topBar.getChildren().addAll(who, logout);
+        }
+        if (!topBar.getChildren().isEmpty()) {
+            BorderPane.setMargin(topBar, new Insets(0, 0, 12, 0));
+            root.setTop(topBar);
         }
         root.setCenter(buildContent());
         root.setPadding(new Insets(22, 36, 22, 36));
@@ -73,6 +85,13 @@ public abstract class BaseScreen {
 
     /** Called when we leave the screen. Screens with timers override it to stop them. */
     public void onLeave() {
+    }
+
+    /**
+     * Called before the player leaves in the middle of something (Log out, closing the window).
+     * Most screens have nothing to save; QuizScreen overrides it to save the unfinished round.
+     */
+    public void saveBeforeLeaving() {
     }
 
     // ----- small helpers shared by all screens -----

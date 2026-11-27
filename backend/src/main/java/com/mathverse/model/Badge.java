@@ -6,7 +6,7 @@ package com.mathverse.model;
  */
 public enum Badge {
     FIRST_STEPS("First Steps", "Finish your first round"),
-    PERFECT_ROUND("Perfect Round", "Get all 10 answers right"),
+    PERFECT_ROUND("Perfect Round", "Get every answer right in a full round"),
     HOT_STREAK("Hot Streak", "Get 5 answers right in a row"),
     QUICK_THINKER("Quick Thinker", "Average under 8 s with 80%+ correct"),
     LASER_FOCUS("Laser Focus", "Score 90+ focus power in a round"),

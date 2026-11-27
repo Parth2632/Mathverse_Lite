@@ -172,6 +172,7 @@ public class DashboardScreen extends BaseScreen {
         // ----- table of every round -----
         table = new TableView<>();
         addColumn("Date", "shortDate").setMinWidth(140);
+        addColumn("Round", "statusText");
         addColumn("Score", "scoreText");
         addColumn("Accuracy", "accuracyText");
         addColumn("Focus", "focusScore");
@@ -192,8 +193,6 @@ public class DashboardScreen extends BaseScreen {
         VBox tableCard = new VBox(10, makeLabel("All rounds", "section-title"), table);
         tableCard.getStyleClass().add("card");
 
-        Button logout = makeButton("Log out", "big-button");
-        logout.setOnAction(event -> app.logout());
 
         // Clicking a round in the table shows that round question by question (a listener on the selection).
         table.getSelectionModel().selectedItemProperty().addListener((observable, oldRow, newRow) -> {
@@ -203,7 +202,7 @@ public class DashboardScreen extends BaseScreen {
         });
 
         VBox content = new VBox(16, headerLabel, summaryCard, settingsCard, summary, questionCard, middle, lower,
-                tableCard, logout);
+                tableCard);
         content.setAlignment(Pos.TOP_CENTER);
         content.setFillWidth(true);
 

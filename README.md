@@ -80,7 +80,7 @@ A student plays and sees their own rank, badges and skill map. A parent sees the
 - **Power-ups:** one 50-50 (removes two wrong answers) and two Hints per round.
 - **Effects:** confetti, floating "+XP", shake on a wrong answer, "LEVEL UP!" banners and simple sound effects (can be muted on the home screen).
 - **Keys 1–4 / A–D** answer too.
-- After each round there's a **19-second "4-7-8" breathing break**: breathe in for 4 s, hold for 7 s, breathe out for 8 s, with the steps and a countdown on screen. A breathing buddy grows a little while you breathe in and shrinks while you breathe out.
+- After each round there's a short **7-second breathing break**: one deep breath (in for 2 s, hold for 2 s, out for 3 s), with the steps and a countdown on screen. A breathing buddy grows a little while you breathe in and shrinks while you breathe out.
   - **The buddy picture:** the game first looks for a personal picture in `frontend/custom-images/` (`breathe-buddy.gif`, then `breathe-buddy.png`). That folder is **not uploaded to GitHub**, so it can hold characters you are allowed to use privately but not publish. Without it, the game uses the stretching picture in `src/main/resources/images/`.
 - A **skill map** on the home screen shows how well each topic is known (see BKT below).
 
@@ -222,3 +222,12 @@ The focus score for a round is a weighted average of **five measured parts** (ea
 - **Low:** fewer than 5 answers;
 - **Medium:** no webcam, or fewer than 10 answers;
 - **High:** webcam used and 10 or more answers.
+
+## Logging out and leaving a round early
+
+- **Log out** is always in the **top-right corner** of every screen after login, with "Signed in as …" on the left.
+- A player can leave a round at any time, and **what they answered is saved**, not lost:
+  - **Save & quit** (under the answers) saves and goes back to the home screen;
+  - **Log out** in the middle of a round saves first;
+  - **closing the window** in the middle of a round saves first.
+- The round is stored with `completed = false` and shows as **"Left early"** in the parent's table. Its XP, BKT mastery and attention data still count. Because it has fewer answers, its focus score has less evidence (see the focus score section), and the parent summary says the round was left early. The *Perfect Round* badge needs a **full** round with every answer right.

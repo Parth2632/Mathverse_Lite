@@ -34,6 +34,7 @@ public class SessionResult {
     private int bestStreak;            // most correct answers in a row
     private int xpEarned;
     private int finalLevel;            // difficulty level (1-3) at the end
+    private Boolean completed;         // false = the player left early (Save & quit, Log out, closed the window)
 
     // ----- attention signals (measured by the client) -----
     private double avgResponseTime;    // milliseconds
@@ -73,6 +74,11 @@ public class SessionResult {
 
     public SessionResult() {
     }
+
+    public Boolean getCompleted() { return completed; }
+    public void setCompleted(Boolean completed) { this.completed = completed; }
+    /** Old rounds (saved before this column existed) have null: they were always finished rounds. */
+    public boolean isFinishedRound() { return !Boolean.FALSE.equals(completed); }
 
     public Integer getFocusOnTask() { return focusOnTask; }
     public Integer getFocusConsistency() { return focusConsistency; }

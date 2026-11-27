@@ -29,16 +29,16 @@ import java.io.File;
 
 /**
  * Shown after each round: stars, XP, rank progress, focus power, new badges,
- * and a 19-second 4-7-8 breathing break with a buddy that grows and shrinks with the breath.
+ * and a 7-second breathing break with a buddy that grows and shrinks with the breath.
  * Concepts: inheritance, constructor with super(), animations (Timeline, Sequential/ScaleTransition),
  * overriding onLeave() to stop the timers.
  */
 public class ResultScreen extends BaseScreen {
 
-    // 4-7-8 breathing: in 4 s, hold 7 s, out 8 s
-    private static final int IN_SECONDS = 4;
-    private static final int HOLD_SECONDS = 7;
-    private static final int OUT_SECONDS = 8;
+    // One deep breath (7 s): in 2 s, hold 2 s, out 3 s - breathing out longest is the calming part
+    private static final int IN_SECONDS = 2;
+    private static final int HOLD_SECONDS = 2;
+    private static final int OUT_SECONDS = 3;
     private static final int BREAK_SECONDS = IN_SECONDS + HOLD_SECONDS + OUT_SECONDS;
 
     private final QuizSession session;
@@ -170,7 +170,7 @@ public class ResultScreen extends BaseScreen {
     }
 
     /**
-     * A 19-second "4-7-8" breathing break: breathe in for 4 s, hold for 7 s, breathe out for 8 s.
+     * A short 7-second breathing break: breathe in for 2 s, hold for 2 s, breathe out for 3 s.
      * The character grows while breathing in, stays big while holding, and shrinks while breathing out,
      * so the child can follow it. Slow breathing is a simple, well-known way to calm down and refocus.
      */
@@ -227,7 +227,7 @@ public class ResultScreen extends BaseScreen {
         StackPane buddyHolder = new StackPane(buddy);   // fixed space: the picture grows inside it
         buddyHolder.setMinSize(240, 220);
         buddyHolder.setPrefSize(240, 220);
-        VBox card = new VBox(12, heading, makeLabel("Follow the buddy: in 4, hold 7, out 8.", "small-text"),
+        VBox card = new VBox(12, heading, makeLabel("One deep breath with the buddy: in 2, hold 2, out 3.", "small-text"),
                 buddyHolder, stepLabel, countdownLabel, buttons);
         card.getStyleClass().add("card");
         card.setAlignment(Pos.CENTER);

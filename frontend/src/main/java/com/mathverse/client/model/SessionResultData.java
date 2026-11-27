@@ -33,6 +33,7 @@ public class SessionResultData {
     private boolean cameraUsed;
     private int lookAwayEvents;
     private List<AnswerRecordData> answers = new ArrayList<>();
+    private Boolean completed;         // false = left early (null for old rounds = finished)
     private int tooCloseEvents;
     private double lookingPercent;
     private double blinkRate;
@@ -59,6 +60,13 @@ public class SessionResultData {
         return cameraUsed ? (drowsyEvents + yawns) + "" : "-";
     }
 
+    @JsonIgnore
+    public String getStatusText() {
+        return Boolean.FALSE.equals(completed) ? "Left early" : "Finished";
+    }
+
+    public Boolean getCompleted() { return completed; }
+    public void setCompleted(Boolean completed) { this.completed = completed; }
     public int getTooCloseEvents() { return tooCloseEvents; }
     public double getLookingPercent() { return lookingPercent; }
     public double getBlinkRate() { return blinkRate; }

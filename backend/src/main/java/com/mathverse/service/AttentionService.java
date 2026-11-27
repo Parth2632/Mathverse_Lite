@@ -112,6 +112,7 @@ public class AttentionService {
         double focus = 0;
         double impulsiveRate = 0;
         double variability = 0;
+        int timedRounds = 0;   // rounds with enough timed answers to measure variability
         double accuracyDrop = 0;
         double slowAndTimeouts = 0;
         double idleAndSwitches = 0;
@@ -132,7 +133,10 @@ public class AttentionService {
             }
             focus += r.getFocusScore();
             impulsiveRate += (double) r.getImpulsiveAnswers() / Math.max(1, r.getTotal());
-            variability += r.getResponseVariability();
+            if (r.getResponseVariability() > 0) {   // 0 = could not be measured (fewer than 3 answers)
+                variability += r.getResponseVariability();
+                timedRounds++;
+            }
             accuracyDrop += Math.max(0, r.getEarlyAccuracy() - r.getLateAccuracy());
             slowAndTimeouts += r.getSlowAnswers() + r.getTimeouts();
             idleAndSwitches += r.getIdleEvents() + r.getFocusLostEvents() + r.getLookAwayEvents();
@@ -142,7 +146,8 @@ public class AttentionService {
         int focusScore = clamp(focus / count);
         int sustained = clamp(100 - (accuracyDrop / count) * 1.2 - (slowAndTimeouts / count) * 5);
         int impulse = clamp(100 - (impulsiveRate / count) * 250);
-        int consistency = clamp(100 - Math.max(0, variability / count - 35) * 1.2);
+        int consistency = timedRounds == 0 ? UNKNOWN   // no evidence: neutral, never a free 100
+                : clamp(100 - Math.max(0, variability / timedRounds - 35) * 1.2);
         int engagement = clamp(100 - (idleAndSwitches / count) * 12);
         AttentionProfile profile = new AttentionProfile(focusScore, sustained, impulse, consistency, engagement);
 

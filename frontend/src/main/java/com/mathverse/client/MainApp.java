@@ -41,6 +41,12 @@ public class MainApp extends Application {
         stage.setMinWidth(1000);
         stage.setMinHeight(740);
         stage.setScene(scene);
+        // Closing the window in the middle of a round: save what was played so far.
+        stage.setOnCloseRequest(event -> {
+            if (currentScreen != null) {
+                currentScreen.saveBeforeLeaving();
+            }
+        });
         showScreen(new LoginScreen(this));
         stage.show();
     }
@@ -80,11 +86,15 @@ public class MainApp extends Application {
     }
 
     public void logout() {
+        if (currentScreen != null) {
+            currentScreen.saveBeforeLeaving(); // e.g. an unfinished round is saved, not lost
+        }
         currentUser = null;
         showScreen(new LoginScreen(this));
     }
 
     public ApiClient getApi() { return api; }
+    public BaseScreen getCurrentScreen() { return currentScreen; }
     public Stage getStage() { return stage; }
     public UserInfo getCurrentUser() { return currentUser; }
     public void setCurrentUser(UserInfo currentUser) { this.currentUser = currentUser; }

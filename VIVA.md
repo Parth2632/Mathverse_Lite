@@ -97,7 +97,7 @@ ML needs a large labelled dataset (children with known diagnoses), which we don'
 - Instant feedback (green/red, sound) and short-term rewards (XP, streaks, badges), which help with motivation.
 - A visible timer and only 10 questions per round, so each round stays short.
 - A gentle nudge instead of a punishment when idle.
-- A 19-second 4-7-8 breathing break after every round (in 4 s, hold 7 s, out 8 s). Slow breathing is a simple, widely used calming technique.
+- A short 7-second breathing break after every round (one deep breath: in 2 s, hold 2 s, out 3 s). A long out-breath is a simple, widely used way to calm down.
 - Adaptive difficulty that avoids both boredom and frustration.
 
 ## JavaFX, threads, HTTP
@@ -281,3 +281,11 @@ Our first version started at 100 and only subtracted points for problems it caug
 2. **Evidence matters.** Ten questions are a small sample: a child could be lucky, or the camera could miss something. So the score is pulled towards a typical value of 70 in proportion to how little evidence there is. With 10 flawless answers this gives about 90, and more practice moves it higher. This is the same idea as shrinkage in statistics, where extreme results from small samples are not taken at face value. A confidence label tells the parent how much to trust each score.
 
 It isn't unfair, because the same rule applies to everyone and a better round still always scores higher. It just stops the app claiming certainty it doesn't have.
+
+### 51. What happens if a player leaves in the middle of a round?
+The answers so far are saved. `BaseScreen` has an empty method `saveBeforeLeaving()`, and `QuizScreen` **overrides** it to send the unfinished round to the server. It is called from three places:
+- the **Save & quit** button;
+- `MainApp.logout()`, so the top-right **Log out** button saves first;
+- `stage.setOnCloseRequest(...)`, when the window is closed.
+
+`QuizSession.toResult()` sets `completed = isFinished()`, so the server stores it as "Left early". XP, BKT and attention data still count; the focus score has less evidence because there are fewer answers. A `saved` flag stops a round from being saved twice: for example, if the player logs out while a finished round is still being saved, it is not saved again, and the results screen is not shown on top of the login screen. This is overriding and polymorphism in action: `MainApp` calls `currentScreen.saveBeforeLeaving()` without knowing which screen it is.

@@ -99,6 +99,18 @@ class QuizSessionTest {
     }
 
     @Test
+    void leavingEarlyIsMarkedAsNotCompleted() {
+        QuizSession s = new QuizSession(5);
+        s.recordAnswer(T, true, 5000, null);
+        s.recordAnswer(T, true, 5000, null);
+        assertEquals(Boolean.FALSE, s.toResult(1L).getCompleted(), "2 of 5 answered = left early");
+        for (int i = 0; i < 3; i++) {
+            s.recordAnswer(T, true, 5000, null);
+        }
+        assertEquals(Boolean.TRUE, s.toResult(1L).getCompleted());
+    }
+
+    @Test
     void resultContainsEveryAnswerInOrder() {
         QuizSession s = new QuizSession();
         s.recordAnswer("Fractions", true, 5000, 90.0);

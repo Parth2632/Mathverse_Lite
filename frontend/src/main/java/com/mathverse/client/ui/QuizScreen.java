@@ -63,6 +63,7 @@ public class QuizScreen extends BaseScreen {
     private QuestionData question;
     private long questionShownAt;
     private boolean locked = true; // true = answers are ignored (between questions)
+    private boolean saved = false;  // true once this round has been sent to the server
 
     private HBox heartsBox;
     private Label progressLabel;
@@ -158,7 +159,14 @@ public class QuizScreen extends BaseScreen {
         cameraLabel = makeLabel("Camera: off", "camera-off");
         cameraLabel.setWrapText(false);
         cameraLabel.setMinWidth(Region.USE_PREF_SIZE);
-        HBox bottom = new HBox(14, fiftyButton, hintButton, messageLabel, cameraLabel);
+        // Leave at any time: the answers so far are saved, then back to the home screen.
+        Button quitButton = makeButton("Save & quit", "ghost-button");
+        quitButton.setFocusTraversable(false);
+        quitButton.setOnAction(event -> {
+            saveBeforeLeaving();
+            app.showScreen(new HomeScreen(app));
+        });
+        HBox bottom = new HBox(14, fiftyButton, hintButton, messageLabel, cameraLabel, quitButton);
         bottom.setAlignment(Pos.CENTER_LEFT);
 
         // Keys 1-4 or A-D also answer (event handler on the whole screen).
@@ -465,20 +473,49 @@ public class QuizScreen extends BaseScreen {
 
     // ================= end of the round =================
 
-    private void finishRound() {
+    /** Stops everything and packs the answers so far (plus webcam values) into a result. */
+    private SessionResultData collectResult() {
         stopTimers();
         if (webcam.isEverConnected()) {
             session.setWebcamResults(webcam.getTooCloseEvents(), webcam.getLookingPercent(), webcam.getBlinks(),
                     webcam.getYawns(), webcam.getDrowsyEvents(), webcam.getRestlessness());
         }
+        return session.toResult(app.getCurrentUser().getId());
+    }
+
+    /**
+     * The player leaves in the middle of the round (Save & quit, Log out, or closing the window).
+     * Whatever was answered is saved as a "left early" round, so XP, BKT mastery and attention data
+     * are not lost. Runs on the JavaFX thread and waits for the server, because we are about to leave.
+     */
+    @Override
+    public void saveBeforeLeaving() {
+        if (saved || session.getAnsweredCount() == 0) {
+            stopTimers();
+            return; // already saved, or nothing answered yet
+        }
+        saved = true;
+        SaveResult result = app.getApi().saveSession(collectResult());
+        if (result != null && result.getUser() != null) {
+            app.setCurrentUser(result.getUser()); // new XP / badges for the home screen
+        }
+    }
+
+    private void finishRound() {
+        saved = true; // so leaving while it is saving does not save the round twice
+        SessionResultData result = collectResult();
         questionLabel.setText("Saving your score...");
-        SessionResultData result = session.toResult(app.getCurrentUser().getId());
 
         // Network calls can be slow, so we do them on a BACKGROUND thread to keep the UI smooth.
         Thread saver = new Thread(() -> {
-            SaveResult saved = app.getApi().saveSession(result);
-            // Back to the JavaFX thread: only this thread may change the screen.
-            Platform.runLater(() -> app.showScreen(new ResultScreen(app, session, saved)));
+            SaveResult savedResult = app.getApi().saveSession(result);
+            // Back to the JavaFX thread: only this thread may change the screen,
+            // and only if the player is still on this screen (they may have logged out meanwhile).
+            Platform.runLater(() -> {
+                if (app.getCurrentScreen() == this) {
+                    app.showScreen(new ResultScreen(app, session, savedResult));
+                }
+            });
         });
         saver.setDaemon(true); // do not keep the app alive if the window is closed
         saver.start();

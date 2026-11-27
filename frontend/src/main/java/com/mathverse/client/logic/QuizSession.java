@@ -295,6 +295,7 @@ public class QuizSession {
         result.setImpulsiveAnswers(getImpulsiveCount());
         result.setSlowAnswers(slowAnswers);
         result.setTimeouts(getTimeoutCount());
+        result.setCompleted(isFinished()); // false = the player left before the end
         result.setCameraUsed(cameraUsed);
         result.setLookAwayEvents(lookAwayEvents);
         result.setTooCloseEvents(tooCloseEvents);

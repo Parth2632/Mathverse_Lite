@@ -28,7 +28,9 @@ public class ProgressService {
 
         List<Badge> newBadges = new ArrayList<>();
         unlockIf(student, Badge.FIRST_STEPS, true, newBadges);
-        unlockIf(student, Badge.PERFECT_ROUND, result.getTotal() == 10 && result.getScore() == 10, newBadges);
+        // a FULL round (5, 10 or 15 questions) with every answer right; leaving early does not count
+        unlockIf(student, Badge.PERFECT_ROUND,
+                result.isFinishedRound() && result.getTotal() >= 5 && result.getScore() == result.getTotal(), newBadges);
         unlockIf(student, Badge.HOT_STREAK, result.getBestStreak() >= 5, newBadges);
         unlockIf(student, Badge.QUICK_THINKER,
                 result.getAvgResponseTime() < 8000 && result.getAccuracy() >= 80, newBadges);

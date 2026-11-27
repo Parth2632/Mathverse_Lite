@@ -148,3 +148,13 @@ Paths are shortened: `backend/.../` = `backend/src/main/java/com/mathverse/`, `f
 | **Method that also fills in an object** | same method | `r.setFocusOnTask(...)` etc. | Stores the breakdown and confidence for explaining the score. |
 | **Timeline with several KeyFrames** | `ResultScreen.buildBreakCard()` | in 4 s → hold 7 s → out 8 s | Animates the buddy's size between the KeyFrames. |
 | **Loading a file outside the jar** | `ResultScreen.makeBuddyImage()` | `new File("custom-images", ...)`, `toURI()` | Personal pictures that are not in the public repo. |
+
+## Leaving early and the top bar
+
+| Concept | File | Method / place | What to say |
+|---|---|---|---|
+| **Overriding a "hook" method** | `BaseScreen.saveBeforeLeaving()` → `QuizScreen.saveBeforeLeaving()` | | Empty by default; only the quiz has something to save. |
+| **Polymorphism** | `MainApp.logout()`, `stage.setOnCloseRequest(...)` | `currentScreen.saveBeforeLeaving()` | Works for any screen without knowing its type. |
+| **Window event** | `MainApp.start()` | `setOnCloseRequest` | Runs before the window closes. |
+| **Guard flag** | `QuizScreen.saved` | | Prevents saving one round twice. |
+| **Shared UI in the parent class** | `BaseScreen.createView()` | top bar with Log out | Every screen gets the same button in the same place. |

@@ -91,9 +91,7 @@ public class HomeScreen extends BaseScreen {
             SoundPlayer.setEnabled(!SoundPlayer.isEnabled());
             soundButton.setText(soundText());
         });
-        Button logoutButton = makeButton("Log out", "ghost-button");
-        logoutButton.setOnAction(event -> app.logout());
-        HBox bottom = new HBox(14, soundButton, logoutButton);
+        HBox bottom = new HBox(14, soundButton); // Log out is in the top-right corner (BaseScreen)
         bottom.setAlignment(Pos.CENTER);
 
         VBox badgeBox = new VBox(12, badgeTitle, badgeGrid);
